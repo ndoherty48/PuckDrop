@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.5.4">
+<Project Sdk="Aspire.AppHost.Sdk/17.0.0">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,8 +17,7 @@
   <ItemGroup>
     <!-- Read at synth time by DeploymentStack.BrandingPath, which resolves from the output dir. -->
     <Content Include="AWS/Branding/*.svg" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="AWS/Branding/branding-settings.json" CopyToOutputDirectory="PreserveNewest"
-             Condition="Exists('AWS/Branding/branding-settings.json')" />
+    <Content Include="AWS/Branding/branding-settings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('AWS/Branding/branding-settings.json')" />
   </ItemGroup>
 
   <ItemGroup>
