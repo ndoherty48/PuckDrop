@@ -12,7 +12,7 @@ AWS CDK + .NET Aspire for infra/orchestration.
 
 ## Commands
 
-Requires .NET 10 SDK (see `global.json`) and the Aspire CLI.
+Requires the .NET 11 SDK (see `global.json`; projects still target net10.0 — the Blazor gateway tool from `Aspire.Hosting.Blazor` only ships a net11.0 build) and the Aspire CLI.
 
 ```bash
 aspire start                      # Run everything locally: Aspire dashboard, Lambda emulator,

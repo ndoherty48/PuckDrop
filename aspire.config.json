@@ -1,5 +1,8 @@
 {
   "appHost": {
     "path": "Infrastructure/PuckDrop.AppHost/PuckDrop.AppHost.csproj"
+  },
+  "sdk": {
+    "version": "17.0.0"
   }
 }
