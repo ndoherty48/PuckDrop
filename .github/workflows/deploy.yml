@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+          dotnet-version: 10.0.x
       # The fast projects only. PuckDrop.E2ETests boots the real AppHost and a
       # headless browser, which belongs in its own workflow, not in a deploy gate.
       - name: Test
@@ -42,6 +43,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+          dotnet-version: 10.0.x
       # Aspire shells out to the CDK CLI for the deploy step and fails outright
       # if it is missing. It checks the Node version before doing so.
       - uses: actions/setup-node@v7
