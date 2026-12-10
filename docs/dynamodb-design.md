@@ -80,6 +80,11 @@ GSI1SK: Q#{questionId}
 ```
 Attributes: `questionId`, `pollId`, `text`, `sortOrder`, `correctOptionId`
 
+Scoring and rewording each write only their own attributes with an `UpdateItem` (`SET
+correctOptionId` / `SET #text`, conditioned on `attribute_exists(PK)`), never a `Put` of the whole
+item: a Put writes back whatever was read, so a re-score and a rewording landing together would undo
+one another.
+
 ### Option Item
 
 ```
@@ -89,6 +94,8 @@ GSI1PK: POLL#{pollId}
 GSI1SK: OPT#{questionId}#{optionId}
 ```
 Attributes: `optionId`, `questionId`, `text`, `sortOrder`
+
+Rewording updates `text` alone, in the same transaction as its question's.
 
 ### UserAnswer Item
 

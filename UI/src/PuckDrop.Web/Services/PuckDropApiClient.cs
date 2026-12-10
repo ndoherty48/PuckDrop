@@ -86,6 +86,13 @@ public class PuckDropApiClient(HttpClient httpClient)
         return await response.Content.ReadFromJsonAsync<QuestionModel>();
     }
 
+    public async Task<QuestionModel?> RewordQuestionAsync(string pollId, string questionId, RewordQuestionRequest request)
+    {
+        var response = await httpClient.PutAsJsonAsync($"polls/{pollId}/questions/{questionId}", request);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<QuestionModel>();
+    }
+
     public async Task DeleteQuestionAsync(string pollId, string questionId)
     {
         var response = await httpClient.DeleteAsync($"polls/{pollId}/questions/{questionId}");

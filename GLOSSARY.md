@@ -22,6 +22,25 @@ equal scores are a draw. Between three or more players, a mini-league of those r
 days taken minus days lost. Only meaningful between players level on everything before it in the tie-break.
 _Avoid_: H2H record against the whole field, aggregate points
 
+**Option**:
+One of the answers a player can choose for a question. A question has at least two, and no two
+alike.
+_Avoid_: Choice, answer (that's what a player gives, not what they choose from)
+
+**Pick**:
+The option a player chose for a question. It belongs to the option itself, not to its wording.
+_Avoid_: Vote, answer, prediction
+
+**Question**:
+One multiple-choice prediction in a game day poll, graded once the game's result is known.
+_Avoid_: Prediction, item
+
+**Rewording**:
+Changing the wording of a question or its options without changing what can be picked. Every pick
+stands as made, since it follows the option rather than its wording. Allowed at any point, even after
+scoring; adding, removing or reordering options is not a rewording.
+_Avoid_: Correction (that's re-scoring), editing a question
+
 **Tie-break**:
 How players level on season total are separated: most game days played, then head-to-head.
 Players still level after both share a rank, shown as "=3". A point adjustment moves the total,

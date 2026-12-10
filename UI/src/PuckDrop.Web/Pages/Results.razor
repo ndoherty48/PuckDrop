@@ -30,7 +30,7 @@ else
 {
     <div class="results-head">
         <a class="pd-back-link" href="history"><Icon Name="left" />Back to history</a>
-        <p class="pd-eyebrow results-eyebrow">Poll results@(_poll is not null ? $" · {_poll.GameDate:ddd d MMM yyyy}" : "")</p>
+        <p class="pd-eyebrow results-eyebrow">Poll results@(_poll is not null ? $" · {_poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)}" : "")</p>
         <h1 class="pd-page-title">@(_poll?.Title ?? "Poll Results")</h1>
         <div class="pd-meta-row">
             @if (_results.Status == "Scored")

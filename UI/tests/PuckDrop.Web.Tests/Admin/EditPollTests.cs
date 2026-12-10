@@ -341,8 +341,8 @@ public class EditPollTests : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("Date and time updated.", cut.Find("[role=status]").TextContent);
-            Assert.Contains(newDate.ToString("ddd d MMM yyyy"), cut.Markup);
-            Assert.Contains(newDeadlineLocal.ToString("ddd d MMM, HH:mm"), cut.Markup);
+            Assert.Contains("Wed 30 Sep 2026", cut.Markup);
+            Assert.Contains("Wed 30 Sep, 18:00", cut.Markup);
         });
         Assert.NotNull(submittedBody);
         Assert.Contains("\"gameDate\":\"2026-09-30\"", submittedBody);
@@ -389,7 +389,7 @@ public class EditPollTests : BunitContext
         Button(cut, "Cancel").Click();
 
         Assert.False(rescheduleCalled);
-        Assert.Contains(_currentPoll.GameDate.ToString("ddd d MMM yyyy"), cut.Markup);
+        Assert.Contains("Wed 23 Sep 2026", cut.Markup);
     }
 
     // ─── Cancel / restore ───────────────────────────────────────────────────
@@ -682,5 +682,240 @@ public class EditPollTests : BunitContext
             Assert.Single(cut.FindAll(".pd-meta-row .pd-badge"));
             Assert.Equal("Question 1: Who wins?", cut.Find(".edit-question h3").TextContent.Trim());
         });
+    }
+
+    // ─── Rewording ──────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("Draft")]
+    [InlineData("Open")]
+    [InlineData("Closed")]
+    [InlineData("Scored")]
+    [InlineData("Cancelled")]
+    public void EditWording_IsOfferedInEveryStatus(string status)
+    {
+        // Picks follow the option, not its wording, so rewording is safe whatever the status -
+        // unlike adding or deleting, which stop once voting has closed.
+        _currentPoll = BuildPoll(status, Question("q1", "Who wins?", 1, "Belfast Giants", "Guildford Flames"));
+
+        var cut = RenderEditPoll();
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal("Edit wording of question 1", Button(cut, "Edit wording").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void EditWording_ShowsTheCurrentWording_AndFocusesTheQuestion()
+    {
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+
+        Assert.Equal("Who wins?", cut.Find("#reword-question").GetAttribute("value"));
+        Assert.Equal("Belfast Giants", cut.Find("#reword-option-0").GetAttribute("value"));
+        Assert.Equal("Guildford Flames", cut.Find("#reword-option-1").GetAttribute("value"));
+        Assert.Contains("Option 2", cut.Find("label[for='reword-option-1']").TextContent);
+        // The form takes the place of the question's own buttons
+        Assert.Empty(cut.FindAll("button").Where(b => b.TextContent.Trim().StartsWith("Edit wording")));
+        Assert.Empty(cut.FindAll("button").Where(b => b.TextContent.Trim().StartsWith("Delete")));
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void EditWording_LocksTheOtherQuestionsWhileOneIsOpen()
+    {
+        _currentPoll = BuildPoll(
+            Question("q1", "Who wins?", 1, "Belfast Giants", "Guildford Flames"),
+            Question("q2", "Will it go to overtime?", 2, "Yes", "No"));
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+
+        var others = cut.FindAll("button").Where(b => b.TextContent.Trim().StartsWith("Edit wording") || b.TextContent.Trim().StartsWith("Delete")).ToList();
+        Assert.Equal(2, others.Count);
+        Assert.All(others, b => Assert.True(b.HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void Reword_Draft_PutsTrimmedTextByOptionId_WithoutConfirming_ShowsItAndAnnouncesIt()
+    {
+        // The GET keeps returning the old wording, as a lagging index read could: the page must
+        // show what the PUT returned rather than reload.
+        string? submittedBody = null;
+        var handler = new RoutingHttpMessageHandler()
+            .Map(HttpMethod.Put, $"polls/{PollId}/questions/q1", request =>
+            {
+                submittedBody = request.Content!.ReadAsStringAsync().Result;
+                var reworded = Question("q1", "Who will win?", 1, "Belfast Giants", "Guildford Flames");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reworded) };
+            });
+        var cut = RenderEditPoll(handler);
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-question").Change(" Who will win? ");
+        cut.Find("#reword-option-1").Change("Guildford Flames ");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Reworded “Who will win?”.", cut.Find("[role=status]").TextContent);
+            Assert.Equal("Question 1: Who will win?", cut.Find(".edit-question h3").TextContent.Trim());
+            Assert.Empty(cut.FindAll("#reword-question"));
+        });
+        Assert.Null(Confirm.LastRequest);
+        Assert.NotNull(submittedBody);
+        Assert.Contains("\"text\":\"Who will win?\"", submittedBody);
+        Assert.Contains("\"optionId\":\"q1-o1\",\"text\":\"Guildford Flames\"", submittedBody);
+    }
+
+    [Fact]
+    public void Reword_AfterPlayersHavePicked_AsksToConfirm_SayingHowManyAndThatPicksStand()
+    {
+        var putCalled = false;
+        _currentPoll = BuildPoll("Scored", Question("q1", "Who wins?", 1, "Belfast Giants", "Guildford Flames"));
+        var handler = WithParticipation(3, 9)
+            .Map(HttpMethod.Put, $"polls/{PollId}/questions/q1", _ =>
+            {
+                putCalled = true;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(_currentPoll.Questions[0]) };
+            });
+        var cut = RenderEditPoll(handler, confirmResult: false);
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-option-0").Change("Belfast Giants (home)");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(Confirm.LastRequest));
+        Assert.Equal("Change the wording?", Confirm.LastRequest!.Title);
+        Assert.StartsWith("3 players have already picked.", Confirm.LastRequest.Message);
+        Assert.Contains("every pick stays with its option", Confirm.LastRequest.Message);
+        // Declined: nothing saved, and the admin is still mid-edit
+        Assert.False(putCalled);
+        Assert.Equal("Belfast Giants (home)", cut.Find("#reword-option-0").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Reword_OpenWithNoPicksYet_DoesntAskToConfirm()
+    {
+        var putCalled = false;
+        _currentPoll = BuildPoll("Open", Question("q1", "Who wins?", 1, "Belfast Giants", "Guildford Flames"));
+        var handler = WithParticipation(0, 9)
+            .Map(HttpMethod.Put, $"polls/{PollId}/questions/q1", _ =>
+            {
+                putCalled = true;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(_currentPoll.Questions[0]) };
+            });
+        var cut = RenderEditPoll(handler);
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-question").Change("Who takes it?");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.True(putCalled));
+        Assert.Null(Confirm.LastRequest);
+    }
+
+    [Theory]
+    [InlineData(" ", "Guildford Flames", "Enter the question.")]
+    [InlineData("Who wins?", " ", "Every option needs some text.")]
+    [InlineData("Who wins?", "belfast giants", "Two options can't say the same thing.")]
+    public void Reword_BreakingAWordingRule_SaysWhy_WithoutCallingTheApi(string question, string secondOption, string expectedError)
+    {
+        // No PUT route is registered, so an API call would show "Failed to save the wording".
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-question").Change(question);
+        cut.Find("#reword-option-1").Change(secondOption);
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(expectedError, cut.Find("#reword-error").TextContent));
+        Assert.DoesNotContain("Failed to save the wording", cut.Markup);
+    }
+
+    [Fact]
+    public void Reword_BlankOption_MarksThatOptionInvalid_PointingAtTheError()
+    {
+        _currentPoll = BuildPoll(Question("q1", "Who wins?", 1, "Belfast Giants", "Guildford Flames", "Draw"));
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-option-1").Change(" ");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("#reword-option-1").GetAttribute("aria-invalid")));
+        Assert.Equal("reword-error", cut.Find("#reword-option-1").GetAttribute("aria-describedby"));
+        Assert.Null(cut.Find("#reword-option-0").GetAttribute("aria-invalid"));
+        Assert.Null(cut.Find("#reword-question").GetAttribute("aria-invalid"));
+    }
+
+    [Fact]
+    public void Reword_DuplicateOptions_MarksBothInvalid()
+    {
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-option-1").Change("BELFAST GIANTS");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("#reword-option-0").GetAttribute("aria-invalid")));
+        Assert.Equal("true", cut.Find("#reword-option-1").GetAttribute("aria-invalid"));
+        Assert.Null(cut.Find("#reword-question").GetAttribute("aria-invalid"));
+    }
+
+    [Fact]
+    public void Reword_NothingChanged_ClosesTheForm_WithoutCallingTheApi()
+    {
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#reword-question")));
+        Assert.DoesNotContain("Failed to save the wording", cut.Markup);
+    }
+
+    [Fact]
+    public void Reword_RejectedByTheApi_ShowsItsReasonInTheForm()
+    {
+        var handler = new RoutingHttpMessageHandler()
+            .Map(HttpMethod.Put, $"polls/{PollId}/questions/q1", _ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = JsonContent.Create(new { error = "VALIDATION_ERROR", message = "Two options both say “Belfast Giants”." })
+            });
+        var cut = RenderEditPoll(handler);
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-question").Change("Who will win?");
+        Button(cut, "Save wording").Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Two options both say “Belfast Giants”.", cut.Find("#reword-error").TextContent));
+        Assert.Equal("Who will win?", cut.Find("#reword-question").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Reword_Cancel_PutsTheOriginalWordingBack_WithoutCallingTheApi()
+    {
+        var cut = RenderEditPoll();
+        cut.WaitForAssertion(() => Button(cut, "Edit wording"));
+
+        Button(cut, "Edit wording").Click();
+        cut.Find("#reword-question").Change("Something else entirely");
+        Assert.Equal("Cancel editing question 1", Button(cut, "Cancel editing").TextContent.Trim());
+        Button(cut, "Cancel editing").Click();
+
+        Assert.Empty(cut.FindAll("#reword-question"));
+        Assert.Equal("Question 1: Who wins?", cut.Find(".edit-question h3").TextContent.Trim());
     }
 }

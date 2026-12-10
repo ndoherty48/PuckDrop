@@ -38,12 +38,12 @@ else if (_polls is not null)
                     <li class="history-row">
                         <div class="history-date" aria-hidden="true">
                             <span class="pd-display history-day">@poll.GameDate.Day</span>
-                            <span class="pd-eyebrow history-month">@poll.GameDate.ToString("MMM")</span>
+                            <span class="pd-eyebrow history-month">@poll.GameDate.ToString("MMM", DisplayText.Culture)</span>
                         </div>
 
                         <div class="history-main">
                             <h2 class="pd-h3 history-title">@poll.Title</h2>
-                            <p class="pd-muted history-when">@poll.GameDate.ToString("ddd d MMM yyyy")</p>
+                            <p class="pd-muted history-when">@poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)</p>
                             @if (poll.Cancellation is { } cancellation)
                             {
                                 <p class="history-reason"><span class="pd-sr-only">Reason: </span>@cancellation.Reason</p>

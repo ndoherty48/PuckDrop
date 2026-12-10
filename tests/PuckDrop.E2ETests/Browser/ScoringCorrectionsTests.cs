@@ -4,8 +4,8 @@ using Xunit;
 namespace PuckDrop.E2ETests.Browser;
 
 /// <summary>
-/// Re-scoring a poll, voiding and restoring a player's picks, and deducting points - through the
-/// real UI and down to real DynamoDB.
+/// Re-scoring a poll, rewording a scored question, voiding and restoring a player's picks, and
+/// deducting points - through the real UI and down to real DynamoDB.
 /// </summary>
 /// <remarks>
 /// One long test on purpose, like PollLifecycleTests: after login every step is in-app navigation,
@@ -24,7 +24,7 @@ namespace PuckDrop.E2ETests.Browser;
 public class ScoringCorrectionsTests(AppHostFixture fixture)
 {
     [Fact]
-    public async Task Rescoring_ThenVoiding_Restoring_AndDeducting_AllLandOnTheLeaderboard()
+    public async Task Rescoring_Rewording_ThenVoiding_Restoring_AndDeducting_AllLandOnTheLeaderboard()
     {
         var adminSession = await fixture.LoginAndCaptureSessionAsync(TestData.AdminUsername, TestData.AdminPassword);
         await using var adminContext = await fixture.NewAuthenticatedBrowserContextAsync(adminSession);
@@ -82,6 +82,32 @@ public class ScoringCorrectionsTests(AppHostFixture fixture)
         await admin.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Update scores" }).ClickAsync();
         await AdminPollActions.ConfirmAsync(admin, "Update scores");
         await admin.WaitForURLAsync(url => url.Contains("/results/"));
+
+        await LeaderboardAssertions.ExpectPointsAsync(admin, TestData.FriendDisplayName, baseline + 1);
+
+        // ── Reword question 2 once scored: picks, the correct option and the total all stand ─
+        // Rewording only rewrites text attributes. Scoring writes correctOptionId to the same
+        // question item, so a rewording that overwrote the whole item would lose it - which only
+        // shows up against DynamoDB, as an "Answer: —" and a changed total below.
+        await admin.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Admin" }).ClickAsync();
+        await pollRow.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Edit" }).ClickAsync();
+        await admin.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Edit wording of question 2" }).ClickAsync();
+        await admin.FillAsync("#reword-question", "Total goals: over 5.5?");
+        await admin.FillAsync("#reword-option-0", "Over 5.5");
+        await admin.FillAsync("#reword-option-1", "Under 5.5");
+        await admin.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Save wording" }).ClickAsync();
+        // The friend has picked, so the admin is told they'll see the new wording on their pick
+        await AdminPollActions.ConfirmAsync(admin, "Save wording");
+        await Assertions.Expect(admin.GetByText("Reworded “Total goals: over 5.5?”.")).ToBeVisibleAsync();
+
+        await GoToResultsAsync(admin, title);
+        // The picks table is named by its caption
+        var resultsTable = admin.GetByRole(AriaRole.Table, new PageGetByRoleOptions { Name = "Each player's pick" });
+        await Assertions.Expect(resultsTable.GetByText("Total goals: over 5.5?")).ToBeVisibleAsync();
+        await Assertions.Expect(resultsTable.GetByText("Answer: Under 5.5")).ToBeVisibleAsync();
+        await Assertions.Expect(resultsTable.GetByRole(AriaRole.Row)
+            .Filter(new LocatorFilterOptions { HasText = TestData.FriendDisplayName })
+            .GetByText("Over 5.5")).ToBeVisibleAsync();
 
         await LeaderboardAssertions.ExpectPointsAsync(admin, TestData.FriendDisplayName, baseline + 1);
 

@@ -75,4 +75,24 @@ public class DisplayTextTests
     {
         Assert.Equal(expected, DisplayText.NameList(names));
     }
+
+    [Theory]
+    [InlineData("en-GB")]
+    [InlineData("en-US")]
+    [InlineData("")]
+    public void Culture_WritesTheSameDateWhateverTheCurrentCulture_WithThreeLetterMonths(string currentCulture)
+    {
+        // Newer ICU data abbreviates September as "Sept" in en-GB; dates shouldn't vary by machine.
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(currentCulture);
+        try
+        {
+            Assert.Equal("Wed 23 Sep 2026", new DateOnly(2026, 9, 23).ToString("ddd d MMM yyyy", DisplayText.Culture));
+            Assert.Equal("Wednesday 23 September", new DateOnly(2026, 9, 23).ToString("dddd d MMMM", DisplayText.Culture));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
 }

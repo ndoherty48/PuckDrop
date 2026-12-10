@@ -16,24 +16,27 @@ public class QuestionsController(PollService pollService) : ControllerBase
     public async Task<ActionResult<QuestionResponse>> AddQuestion(
         string pollId, [FromBody] CreateQuestionRequest request, CancellationToken ct)
     {
-        var options = request.Options.Select(o => new OptionDefinition(o.Text, o.SortOrder)).ToList();
-        var question = await pollService.AddQuestionAsync(pollId, request.Text, request.SortOrder, options, ct);
+        var options = (request.Options ?? []).Select(o => new OptionDefinition(o.Text, o.SortOrder)).ToList();
+        var question = await pollService.AddQuestionAsync(pollId, request.Text ?? "", request.SortOrder, options, ct);
 
         var response = await GetQuestionResponse(pollId, question.QuestionId, ct);
         return Created($"polls/{pollId}/questions/{question.QuestionId}", response);
     }
 
+    /// <summary>
+    /// Rewords a question in place, in any poll status. Its id and its options' ids are kept, so
+    /// every pick stands - unlike deleting and re-adding it, which would orphan them all.
+    /// </summary>
     [HttpPut("{questionId}")]
-    public async Task<ActionResult<QuestionResponse>> UpdateQuestion(
-        string pollId, string questionId, [FromBody] UpdateQuestionRequest request, CancellationToken ct)
+    public async Task<ActionResult<QuestionResponse>> RewordQuestion(
+        string pollId, string questionId, [FromBody] RewordQuestionRequest request, CancellationToken ct)
     {
-        await pollService.DeleteQuestionAsync(pollId, questionId, ct);
+        var options = (request.Options ?? []).Select(o => new OptionRewording(o.OptionId, o.Text)).ToList();
+        var reworded = await pollService.RewordQuestionAsync(pollId, questionId, request.Text ?? "", options, ct);
 
-        var options = request.Options.Select(o => new OptionDefinition(o.Text, o.SortOrder)).ToList();
-        var question = await pollService.AddQuestionAsync(pollId, request.Text, request.SortOrder, options, ct);
-
-        var response = await GetQuestionResponse(pollId, question.QuestionId, ct);
-        return Ok(response);
+        // Built from what was just written, not re-read: GetQuestionResponse goes through GSI1,
+        // which is eventually consistent and could return the wording this replaced.
+        return Ok(reworded.Question.ToResponse(reworded.Options));
     }
 
     [HttpDelete("{questionId}")]

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using Microsoft.Playwright;
 using Xunit;
@@ -37,6 +38,19 @@ public class AppHostFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.PuckDrop_AppHost>();
+
+        // No dashboard runs under Aspire.Hosting.Testing, but the launch profile's
+        // ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL still hands every resource an OTLP endpoint with
+        // nothing listening on it. The Lambda force-flushes telemetry at the end of every
+        // invocation, so each one then waits out the exporter's 10s timeout - and the app's own
+        // 10s auth-config fetch at boot gives up first, leaving it on "Couldn't reach the server".
+        // ServiceDefaults only exports when the endpoint is set, so removing it turns export off.
+        foreach (var resource in appHost.Resources.OfType<IResourceWithEnvironment>())
+        {
+            resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+                context.EnvironmentVariables.Remove("OTEL_EXPORTER_OTLP_ENDPOINT")));
+        }
+
         var app = await appHost.BuildAsync();
 
         await app.StartAsync();

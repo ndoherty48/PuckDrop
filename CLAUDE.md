@@ -25,7 +25,7 @@ dotnet test PuckDrop.slnx         # Run all tests (xUnit v3 on Microsoft.Testing
 
 `API/tests/` and `UI/tests/` hold four xUnit v3 test projects — `PuckDrop.Domain.Tests`,
 `PuckDrop.Application.Tests`, `PuckDrop.Api.Tests` (all pure/fast, no external dependencies), and
-`PuckDrop.Web.Tests` (unit tests plus bUnit component tests) — 460 tests total, covered in
+`PuckDrop.Web.Tests` (unit tests plus bUnit component tests) — 504 tests total, covered in
 `docs/implementation-plan.md`'s Phase 7.
 
 A fifth project, `tests/PuckDrop.E2ETests/` (repo-root `tests/`, not under `API/`/`UI/` — it's
@@ -46,27 +46,37 @@ projects above (real container boots, real cold WASM loads, real AWS Lambda Serv
 trips) — for routine local iteration, run the fast subset (`dotnet test` against each of the four
 projects above individually — `dotnet test PuckDrop.slnx` runs everything, this project included,
 so reach for that before a PR or whenever DynamoDB/API-contract/auth/UI logic actually changed, not
-for every edit). `Browser/ScoringCorrectionsTests` is the one that covers re-scoring, voiding/restoring a game day
+for every edit). `Browser/ScoringCorrectionsTests` is the one that covers re-scoring, rewording a scored question, voiding/restoring a game day
 and point deductions. It matters at this layer specifically: season totals are folded from facts
 sharing a `U#{userId}#` sort-key prefix, so a wrong key or a missing attribute only shows up against
 DynamoDB itself, and the undo paths rely on conditional deletes, which is DynamoDB-side behaviour.
 Its assertions are relative to the friend's total when it starts, because the leaderboard is per
 season and other tests in the same run add to it.
 
-One known, accepted source of flakiness: the AWS Lambda Service Emulator processes
-one invocation at a time, so a slow run can occasionally time out a step even with the retry
-helpers this suite already has in code — no further fix available (checked: no concurrency option
-on `lambda-test-tool` or in `Aspire.Hosting.AWS`).
+The AWS Lambda Service Emulator processes one invocation at a time (no concurrency option on
+`lambda-test-tool` or in `Aspire.Hosting.AWS`), so the suite runs requests in series, but each
+takes milliseconds. Two causes of failures long written off as that emulator's slowness turned out
+to be bugs, both now fixed. Watch for either coming back:
 
-Carries `Microsoft.Testing.Extensions.Retry` for exactly that residual flakiness — it reruns a
-failed test in a whole fresh process (a full AppHost reboot for this project, so keep the retry
-count low). Confirmed for real, twice over: a deliberately-broken assertion got retried and still
-correctly failed at the end (proving the mechanism works), and a full-suite run has since been
-caught in the act — `PollLifecycleTests` and `ScoringCorrectionsTests` both failed on try 1 with
-`App still showing "Couldn't reach the server" after 4 attempts` and passed on try 2, for a green
-`12 (+2 retried)`. So the retry is load-bearing on a full run, not just insurance: expect the two
-poll-scoring tests to be the ones that need it, and treat a run that needs *no* retry as luck
-rather than the norm. Run the suite as:
+- **Telemetry export with no collector.** Under `Aspire.Hosting.Testing` no dashboard runs, but the
+  AppHost's launch profile still sets `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL`, so every resource was
+  given an OTLP endpoint with nothing listening on it. `AWSLambdaWrapper.TraceAsync` force-flushes at
+  the end of each invocation, so every API call waited out the exporter's 10s timeout. The app's
+  10s `/auth-config` fetch at boot gave up first: `App still showing "Couldn't reach the server"
+  after 4 attempts`. The emulator logs it as "Response for request N" landing on a 10-second grid
+  well after the api's "Request finished". `AppHostFixture` strips `OTEL_EXPORTER_OTLP_ENDPOINT`
+  from every resource, which turns export off (ServiceDefaults only exports when it's set).
+- **State leaking between tests.** Home leads with the soonest Open poll, and tests that create a
+  poll expect it there ("Make your picks", the title as its heading). A test that leaves its own
+  poll Open, and due soon, steals that spot from every test after it. `CancelledPollTests` restored
+  its poll to Open and left it, so it now closes voting at the end. Leave polls Closed, Scored or
+  Cancelled when a test finishes.
+
+Carries `Microsoft.Testing.Extensions.Retry`, which reruns a failed test in a whole fresh process (a
+full AppHost reboot for this project, so keep the retry count low). Treat it as insurance, not a
+fix: a clean full run needs no retries (15/15 first try, about 2.5 minutes). A retry that passes
+proves little, since the retry starts with an empty database: a test that fails on try 1 and passes
+on try 2 is likely being broken by an earlier test's leftovers. Run the suite as:
 `dotnet test tests/PuckDrop.E2ETests/PuckDrop.E2ETests.csproj --retry-failed-tests 1
 --retry-failed-tests-delay 5s`.
 

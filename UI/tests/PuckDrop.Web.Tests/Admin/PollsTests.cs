@@ -145,17 +145,19 @@ public class PollsTests : BunitContext
             // Re-score is offered on a Scored poll so a wrong correct option can be fixed, or a
             // partly scored poll finished.
             // Edit is offered on a Closed poll too, since cancelling a game day lives on Edit poll,
-            // and on a Cancelled one, which is where it's restored.
+            // and on a Cancelled one, which is where it's restored. A Scored poll gets it for
+            // rewording a question, which is allowed whatever the status.
             Assert.Equal(new[] { "Edit", "Score" }, Controls(rows[0], "Poll closed"));
             Assert.Equal(new[] { "Edit", "Close voting" }, Controls(rows[1], "Poll open"));
             Assert.Equal(new[] { "Edit", "Publish" }, Controls(rows[2], "Poll draft"));
             Assert.Equal(new[] { "Edit" }, Controls(rows[3], "Poll cancelled"));
-            Assert.Equal(new[] { "View results", "Re-score" }, Controls(rows[5], "Poll scored"));
+            Assert.Equal(new[] { "Edit", "View results", "Re-score" }, Controls(rows[5], "Poll scored"));
 
             Assert.Equal("admin/polls/closed/edit", rows[0].QuerySelector("a")!.GetAttribute("href"));
             Assert.Equal("admin/polls/draft/edit", rows[2].QuerySelector("a")!.GetAttribute("href"));
             Assert.Equal("admin/polls/cancelled/edit", rows[3].QuerySelector("a")!.GetAttribute("href"));
-            Assert.Equal("results/scored", rows[5].QuerySelector("a")!.GetAttribute("href"));
+            Assert.Equal("admin/polls/scored/edit", rows[5].QuerySelector("a")!.GetAttribute("href"));
+            Assert.NotNull(rows[5].QuerySelector("a[href='results/scored']"));
 
             // The reason sits with the cancelled poll, so it's clear why it's in Past unscored
             Assert.Contains("Postponed: storm.", rows[3].TextContent);

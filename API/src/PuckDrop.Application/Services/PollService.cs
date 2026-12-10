@@ -198,19 +198,21 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
         if (poll.Status is not (PollStatus.Draft or PollStatus.Open))
             throw new InvalidOperationException($"Cannot add questions to a poll with status '{poll.Status}'.");
 
+        var (normalisedText, normalisedOptions) = QuestionWording.NormaliseNew(text, options.Select(o => o.Text).ToList());
+
         var question = new Question
         {
             QuestionId = Guid.CreateVersion7().ToString("N"),
             PollId = pollId,
-            Text = text,
+            Text = normalisedText,
             SortOrder = sortOrder
         };
 
-        var optionEntities = options.Select(o => new Option
+        var optionEntities = options.Select((o, i) => new Option
         {
             OptionId = Guid.CreateVersion7().ToString("N"),
             QuestionId = question.QuestionId,
-            Text = o.Text,
+            Text = normalisedOptions[i],
             SortOrder = o.SortOrder
         }).ToList();
 
@@ -229,6 +231,40 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
             throw new InvalidOperationException($"Cannot delete questions from a poll with status '{poll.Status}'.");
 
         await pollRepository.DeleteQuestionAsync(pollId, questionId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Rewords a question and its options: changes their text and nothing else, so every pick
+    /// already made stands as made. Allowed in any status, even once Scored - the wording plays no
+    /// part in scoring.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">Thrown if the poll or question doesn't exist.</exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown if the options given aren't exactly the question's existing options, or the wording
+    /// breaks a rule (see <see cref="QuestionWording"/>).
+    /// </exception>
+    /// <returns>The question and its options with their new wording.</returns>
+    public async Task<QuestionWithOptions> RewordQuestionAsync(
+        string pollId,
+        string questionId,
+        string text,
+        IReadOnlyList<OptionRewording> options,
+        CancellationToken cancellationToken = default)
+    {
+        var pollData = await pollRepository.GetWithQuestionsAsync(pollId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Poll '{pollId}' not found.");
+
+        var question = pollData.Questions.FirstOrDefault(q => q.QuestionId == questionId)
+            ?? throw new KeyNotFoundException($"Question '{questionId}' not found in poll '{pollId}'.");
+
+        if (options.Select(o => o.OptionId).Distinct().Count() != options.Count)
+            throw new ArgumentException("Each option can only be reworded once.", nameof(options));
+
+        var questionOptions = pollData.Options.Where(o => o.QuestionId == questionId).ToList();
+        QuestionWording.Reword(question, questionOptions, text, options.ToDictionary(o => o.OptionId, o => o.Text));
+
+        await pollRepository.RewordQuestionAsync(question, questionOptions, cancellationToken);
+        return new QuestionWithOptions(question, questionOptions.OrderBy(o => o.SortOrder).ToList());
     }
 
     private async Task<GameDayPoll> GetPollOrThrowAsync(string pollId, CancellationToken cancellationToken)

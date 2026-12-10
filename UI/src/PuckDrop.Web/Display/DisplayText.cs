@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace PuckDrop.Web.Display;
 
 /// <summary>
@@ -6,6 +8,38 @@ namespace PuckDrop.Web.Display;
 public static class DisplayText
 {
     private static readonly char[] NameSeparators = [' ', '.', '_', '-'];
+
+    private static readonly string[] ShortMonths =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", ""];
+
+    /// <summary>
+    /// The culture every date is written in, whatever the browser's or machine's own: British
+    /// day-month order and English names, with three-letter months throughout.
+    /// </summary>
+    /// <remarks>
+    /// Pinned because the current culture made the same date read differently by machine: newer
+    /// ICU data abbreviates September as "Sept" in en-GB (only that month), older data and the
+    /// invariant culture as "Sep". Pass it to every date's ToString.
+    /// </remarks>
+    public static readonly CultureInfo Culture = CreateCulture();
+
+    private static CultureInfo CreateCulture()
+    {
+        CultureInfo culture;
+        try
+        {
+            culture = (CultureInfo)CultureInfo.GetCultureInfo("en-GB").Clone();
+        }
+        catch (CultureNotFoundException)
+        {
+            // Invariant globalization mode has no en-GB; its names are English already.
+            culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        }
+
+        culture.DateTimeFormat.AbbreviatedMonthNames = ShortMonths;
+        culture.DateTimeFormat.AbbreviatedMonthGenitiveNames = ShortMonths;
+        return CultureInfo.ReadOnly(culture);
+    }
 
     /// <summary>
     /// Up to two initials for the account avatar - "Sam Rafferty" -> "SR", "friend" -> "F".
@@ -53,7 +87,7 @@ public static class DisplayText
     /// UTC, "Sat 10 Oct, 19:00" for someone in BST, same instant either way.
     /// </summary>
     public static string LocalDeadline(DateTime utcDeadline, TimeZoneInfo timeZone) =>
-        TimeZoneInfo.ConvertTimeFromUtc(utcDeadline, timeZone).ToString("ddd d MMM, HH:mm");
+        TimeZoneInfo.ConvertTimeFromUtc(utcDeadline, timeZone).ToString("ddd d MMM, HH:mm", Culture);
 
     /// <summary>
     /// Names as a sentence fragment: "Mark", "Dee and Mark", "Ciaran, Dee and Mark", and past

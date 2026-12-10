@@ -41,7 +41,7 @@ else
                         <circle cx="170" cy="170" r="9" fill="#DE3C37" />
                         <path d="M150 170h-40M190 170h40M170 150v-40M170 190v40" stroke="#1D3E66" stroke-width="2" />
                     </svg>
-                    <p class="pd-eyebrow home-hero-eyebrow">Next game · @activePoll.GameDate.ToString("dddd d MMMM")</p>
+                    <p class="pd-eyebrow home-hero-eyebrow">Next game · @activePoll.GameDate.ToString("dddd d MMMM", DisplayText.Culture)</p>
                     <h2 id="next-game-title" class="pd-display home-hero-title">@activePoll.Title</h2>
                 </div>
 
@@ -89,7 +89,7 @@ else
                                             <span class="home-also-name">@poll.Title</span>
                                             @* Each half stays on one line, so a narrow row only ever breaks at the dot *@
                                             <span class="pd-muted home-also-when">
-                                                <span class="home-also-nowrap">@poll.GameDate.ToString("ddd d MMM") ·</span>
+                                                <span class="home-also-nowrap">@poll.GameDate.ToString("ddd d MMM", DisplayText.Culture) ·</span>
                                                 <span class="home-also-nowrap">@AlsoOpenDeadlineText(poll)</span>
                                             </span>
                                         </span>

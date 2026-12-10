@@ -25,7 +25,7 @@ else if (_poll is null)
 else
 {
     <div class="score-head">
-        <p class="pd-eyebrow score-eyebrow">Score poll · @_poll.GameDate.ToString("ddd d MMM yyyy")</p>
+        <p class="pd-eyebrow score-eyebrow">Score poll · @_poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)</p>
         <h1 class="pd-page-title">@_poll.Title</h1>
         <div class="pd-meta-row">
             <PollStatusBadge Status="@_poll.Status" />
