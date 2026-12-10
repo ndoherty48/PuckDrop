@@ -45,8 +45,11 @@
     gap: 0.75rem;
 }
 
+/* Wraps so the buttons drop below the question when they'd leave it too narrow to read, rather
+   than squeezing it - the number and buttons don't shrink, so the text would take all the loss. */
 .edit-question {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     gap: 1rem;
     padding: 1.25rem 1.5rem;
@@ -60,7 +63,7 @@
 }
 
 .edit-question-body {
-    flex-grow: 1;
+    flex: 1 1 16rem;
     min-width: 0;
 }
 
@@ -68,8 +71,8 @@
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 0.5rem;
+    margin-left: auto;
 }
 
 .edit-reword {
@@ -165,6 +168,13 @@
     .edit-question {
         gap: 0.75rem;
         padding: 1rem 1.25rem;
+    }
+
+    /* Always on a line of their own, lined up under the question text past its number */
+    .edit-question-actions {
+        flex-basis: 100%;
+        margin-left: 0;
+        padding-left: 2rem;
     }
 
     .edit-add,
