@@ -191,7 +191,7 @@ else
                             @foreach (var poll in polls)
                             {
                                 <tr>
-                                    <td class="pd-tnum">@poll.GameDate.ToString("ddd d MMM yyyy")</td>
+                                    <td class="pd-tnum">@poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)</td>
                                     <th scope="row">@poll.Title</th>
                                     @* The reason goes with the badge it explains, not in the row header every cell is announced with *@
                                     <td><PollStatusBadge Status="@poll.Status" />@CancellationReason(poll)</td>
@@ -212,7 +212,7 @@ else
                 {
                     <li class="pd-card polls-card">
                         <div class="polls-card-top">
-                            <p class="pd-muted pd-tnum polls-card-date">@poll.GameDate.ToString("ddd d MMM yyyy")</p>
+                            <p class="pd-muted pd-tnum polls-card-date">@poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)</p>
                             <div class="polls-card-badges">
                                 <PollStatusBadge Status="@poll.Status" />
                                 @if (_participation is not null)
@@ -303,8 +303,9 @@ else
     // distinct out of context ("Publish Belfast Giants vs Guildford Flames").
     private RenderFragment Actions(PollModel poll) =>
         @<text>
-            @* Closed and Cancelled get Edit too: cancelling a game day, and restoring it, live there *@
-            @if (poll.Status is "Draft" or "Open" or "Closed" or "Cancelled")
+            @* Every status gets Edit: cancelling and restoring a game day live there, and so does
+               rewording a question, which is allowed even once a poll is scored *@
+            @if (poll.Status is "Draft" or "Open" or "Closed" or "Cancelled" or "Scored")
             {
                 <a href="admin/polls/@poll.PollId/edit" class="pd-btn pd-btn-quiet pd-btn-sm"><Icon Name="pencil" Size="18" />Edit<span class="pd-sr-only"> @poll.Title</span></a>
             }

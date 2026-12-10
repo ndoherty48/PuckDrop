@@ -26,6 +26,17 @@ public record QuestionScore(string QuestionId, string CorrectOptionId);
 public record OptionDefinition(string Text, int SortOrder);
 
 /// <summary>
+/// New wording for one of a question's existing options, when rewording the question.
+/// </summary>
+public record OptionRewording(string OptionId, string Text);
+
+/// <summary>
+/// A question with its options, as it stands after a write - returned rather than re-read, since
+/// a re-read through GSI1 is eventually consistent and can come back with what was just replaced.
+/// </summary>
+public record QuestionWithOptions(Question Question, IReadOnlyList<Option> Options);
+
+/// <summary>
 /// Every scoring fact recorded for a season: what players earned, what an admin voided, and any
 /// manual point adjustments. Folded into standings by SeasonStandings.Build - never accumulated.
 /// </summary>

@@ -55,7 +55,7 @@ A multiple-choice question within a poll.
 |-------|------|-------|
 | QuestionId | string (ULID) | Unique identifier |
 | PollId | string | Parent poll |
-| Text | string | The question text |
+| Text | string | The question text. Can be reworded in any status (see `QuestionWording`) |
 | SortOrder | int | Display order within the poll |
 | CorrectOptionId | string? | Set by admin post-game, null until scored |
 
@@ -67,8 +67,13 @@ A possible answer to a question.
 |-------|------|-------|
 | OptionId | string (ULID) | Unique identifier |
 | QuestionId | string | Parent question |
-| Text | string | The option text |
+| Text | string | The option text. Reworded only with its question, never added, removed or reordered by a rewording |
 | SortOrder | int | Display order |
+
+Wording rules for both live in `QuestionWording`, shared by adding and rewording a question: text
+is trimmed, neither question nor option may be blank, no two options may match ignoring case, and a
+new question needs at least two options. A rewording changes text only - ids, sort order and
+`CorrectOptionId` are untouched - so a pick, which references the option by id, stands as made.
 
 ### UserAnswer
 

@@ -88,7 +88,13 @@ public record CreateQuestionRequest(string Text, int SortOrder, IReadOnlyList<Cr
 
 public record CreateOptionRequest(string Text, int SortOrder);
 
-public record UpdateQuestionRequest(string Text, int SortOrder, IReadOnlyList<CreateOptionRequest> Options);
+/// <summary>
+/// New wording for a question and every one of its existing options, named by id. Only the text
+/// changes - see PollService.RewordQuestionAsync.
+/// </summary>
+public record RewordQuestionRequest(string Text, IReadOnlyList<RewordOptionRequest> Options);
+
+public record RewordOptionRequest(string OptionId, string Text);
 
 public record QuestionResponse(
     string QuestionId,

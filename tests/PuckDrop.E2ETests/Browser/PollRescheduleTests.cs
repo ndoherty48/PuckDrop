@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -43,7 +44,7 @@ public class PollRescheduleTests(AppHostFixture fixture)
         await admin.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Save" }).ClickAsync();
 
         await Assertions.Expect(admin.GetByText("Date and time updated.")).ToBeVisibleAsync();
-        await Assertions.Expect(admin.GetByText(newGameDate.ToString("ddd d MMM yyyy"))).ToBeVisibleAsync();
+        await Assertions.Expect(admin.GetByText(newGameDate.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture))).ToBeVisibleAsync();
 
         // ── The regression check this whole test exists for: exactly one row, at the new date,
         //    not one at each of the old and new dates ─────────────────────────────────────────
@@ -52,7 +53,7 @@ public class PollRescheduleTests(AppHostFixture fixture)
         await Assertions.Expect(pollRow).ToHaveCountAsync(1);
         await Assertions.Expect(pollRow.GetByRole(AriaRole.Cell, new LocatorGetByRoleOptions
         {
-            Name = newGameDate.ToString("ddd d MMM yyyy")
+            Name = newGameDate.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)
         })).ToBeVisibleAsync();
 
         // ── Reschedule again with the same date (the no-delete branch) - still just one row ──
@@ -93,7 +94,7 @@ public class PollRescheduleTests(AppHostFixture fixture)
         await Assertions.Expect(admin.GetByText("The new game date must stay within the current season."))
             .ToBeVisibleAsync();
         // Still shows the poll's real, unchanged date underneath the open modal.
-        await Assertions.Expect(admin.GetByText(originalGameDate.ToString("ddd d MMM yyyy"))).ToBeVisibleAsync();
+        await Assertions.Expect(admin.GetByText(originalGameDate.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture))).ToBeVisibleAsync();
 
         // The modal (correctly) stays open on the rejection - its backdrop blocks the rest of the
         // page, so it has to be dismissed before navigating away.
@@ -103,7 +104,7 @@ public class PollRescheduleTests(AppHostFixture fixture)
         var secondRow = admin.Locator("tr", new PageLocatorOptions { HasText = secondTitle });
         await Assertions.Expect(secondRow.GetByRole(AriaRole.Cell, new LocatorGetByRoleOptions
         {
-            Name = originalGameDate.ToString("ddd d MMM yyyy")
+            Name = originalGameDate.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)
         })).ToBeVisibleAsync();
     }
 }

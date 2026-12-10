@@ -11,7 +11,7 @@
 | History | `/history` | User | All | Past game days and their results |
 | Admin: Polls | `/admin/polls` | User | Admin | List/manage all polls |
 | Admin: Create Poll | `/admin/polls/create` | User | Admin | Create a new game day poll |
-| Admin: Edit Poll | `/admin/polls/{pollId}` | User | Admin | Edit poll, add/edit questions |
+| Admin: Edit Poll | `/admin/polls/{pollId}` | User | Admin | Edit poll, add/reword/delete questions |
 | Admin: Score Poll | `/admin/polls/{pollId}/score` | User | Admin | Mark correct answers post-game, or re-score |
 | Admin: Point Adjustments | `/admin/leaderboard` | User | Admin | Deduct or award points, with a public reason |
 | Login Redirect | `/authentication/login` | None | — | Triggers Cognito OIDC flow |
@@ -122,8 +122,9 @@ on what still needs doing rather than on the season's finished polls.
 - Polls on the same date keep the order they were created in (newest first under Past).
 - **Columns:** Game date, title, status, picks (picked / players this season), actions
 - **Actions:** Edit, Publish, Close voting, Score, View results, Re-score (contextual by status).
-  Edit is offered on Draft, Open, Closed and Cancelled polls: cancelling isn't a row action — it lives
-  on Edit Poll, where the reason is entered — and neither is restoring.
+  Edit is offered in every status: cancelling isn't a row action — it lives on Edit Poll, where the
+  reason is entered — and neither is restoring, and a Scored poll's questions can still be reworded
+  there.
 - **Create poll, Import fixtures and Point adjustments** buttons at top
 
 ### Admin: Create Poll (`/admin/polls/create`)
@@ -144,8 +145,15 @@ on what still needs doing rather than on the season's finished polls.
 - **Poll fields** — Title, deadline (editable if Draft/Open)
 - **Questions list:**
   - Add question button
-  - Per question: text input + options list (add/remove/reorder)
-  - Delete question button
+  - Per question: its text and options, an **Edit wording** button, and a Delete button
+  - **Edit wording** turns that question's card into an inline form: the question and each option
+    as text fields, with **Save wording** / Cancel. Wording only - no adding, removing or reordering
+    options. Offered in every status, Scored and Cancelled included, one question at a time.
+    Checked client-side first (non-blank, no two options alike); saving unchanged wording just
+    closes the form. Once the poll is past Draft and anyone has picked (or the pick count couldn't
+    be loaded), saving asks for confirmation through `ConfirmDialogService`: "N players have
+    already picked", they'll see the new wording next to their picks, and to change only the
+    wording, not the meaning
 - **Next step panel** — the poll's next action, by status, so a poll is managed from here rather
   than back on Manage polls:
   - Draft → **Publish poll** (Draft → Open). Stays enabled with no questions and says what's
@@ -168,8 +176,8 @@ on what still needs doing rather than on the season's finished polls.
 - Cancelling and restoring keep the admin on the page, like publishing and closing
 - Publishing and closing keep the admin on the page: the status badge changes and the change is
   announced, rather than navigating away
-- **Only editable** while Draft or Open — the question editor and Delete buttons go once voting
-  has closed, and while Cancelled (restore first to edit)
+- **Adding and deleting questions** only while Draft or Open — the add-question form and Delete
+  buttons go once voting has closed, and while Cancelled (restore first). Edit wording stays
 
 ### Admin: Score Poll (`/admin/polls/{pollId}/score`)
 

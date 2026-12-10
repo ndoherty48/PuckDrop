@@ -34,7 +34,7 @@ else
             {
                 <PickCountBadge Status="@_poll.Status" Picked="@_participation.PickedCount" Players="@_participation.PlayerCount" />
             }
-            <span class="pd-meta"><Icon Name="calendar" />@_poll.GameDate.ToString("ddd d MMM yyyy")</span>
+            <span class="pd-meta"><Icon Name="calendar" />@_poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)</span>
             <span class="pd-meta"><Icon Name="clock" />Picks close @DisplayText.LocalDeadline(_poll.Deadline, LocalTimeZone)</span>
             @if (_poll.Status == "Draft")
             {
@@ -137,19 +137,32 @@ else
                     {
                         <li class="pd-card edit-question">
                             <span class="pd-display edit-question-num" aria-hidden="true">@(index + 1)</span>
-                            <div class="edit-question-body">
-                                <h3 class="pd-h3 edit-question-text"><span class="pd-sr-only">Question @(index + 1): </span>@question.Text</h3>
-                                <ul class="pd-list-reset edit-options" aria-label="Options">
-                                    @foreach (var option in question.Options.OrderBy(o => o.SortOrder))
-                                    {
-                                        <li class="edit-option">@option.Text</li>
-                                    }
-                                </ul>
-                            </div>
-                            @if (CanEditQuestions)
+                            @if (_rewording is { } rewording && rewording.QuestionId == question.QuestionId)
                             {
-                                <button type="button" class="pd-btn pd-btn-danger pd-btn-sm" disabled="@Busy"
-                                        @onclick="() => DeleteQuestionAsync(question)"><Icon Name="trash" Size="18" />Delete<span class="pd-sr-only"> question @(index + 1)</span></button>
+                                @RewordForm(rewording, index)
+                            }
+                            else
+                            {
+                                <div class="edit-question-body">
+                                    <h3 class="pd-h3 edit-question-text" tabindex="-1" @ref="_questionHeadings[question.QuestionId]"><span class="pd-sr-only">Question @(index + 1): </span>@question.Text</h3>
+                                    <ul class="pd-list-reset edit-options" aria-label="Options">
+                                        @foreach (var option in question.Options.OrderBy(o => o.SortOrder))
+                                        {
+                                            <li class="edit-option">@option.Text</li>
+                                        }
+                                    </ul>
+                                </div>
+                                @* Rewording is allowed in any status - picks follow the option, not its wording -
+                                   unlike deleting, which the API only allows while Draft or Open. *@
+                                <div class="edit-question-actions">
+                                    <button type="button" class="pd-btn pd-btn-quiet pd-btn-sm" disabled="@(Busy || _rewording is not null)"
+                                            @onclick="() => StartRewording(question)"><Icon Name="pencil" Size="18" />Edit wording<span class="pd-sr-only"> of question @(index + 1)</span></button>
+                                    @if (CanEditQuestions)
+                                    {
+                                        <button type="button" class="pd-btn pd-btn-danger pd-btn-sm" disabled="@(Busy || _rewording is not null)"
+                                                @onclick="() => DeleteQuestionAsync(question)"><Icon Name="trash" Size="18" />Delete<span class="pd-sr-only"> question @(index + 1)</span></button>
+                                    }
+                                </div>
                             }
                         </li>
                     }
@@ -197,7 +210,7 @@ else
                     <blockquote class="edit-cancel-reason">@cancellation.Reason</blockquote>
                     @if (cancellation.CancelledByName is not null && cancellation.CancelledAt is { } cancelledAt)
                     {
-                        <p class="pd-hint">Cancelled by @cancellation.CancelledByName · @TimeZoneInfo.ConvertTimeFromUtc(cancelledAt, LocalTimeZone).ToString("ddd d MMM yyyy")</p>
+                        <p class="pd-hint">Cancelled by @cancellation.CancelledByName · @TimeZoneInfo.ConvertTimeFromUtc(cancelledAt, LocalTimeZone).ToString("ddd d MMM yyyy", DisplayText.Culture)</p>
                     }
                     <p class="pd-hint">To change the reason, restore the poll and cancel it again.</p>
                     <div class="edit-next-actions">
@@ -329,6 +342,77 @@ else
 @code {
     [Parameter] public string PollId { get; set; } = "";
 
+    /// <summary>
+    /// The question being reworded, and its wording as edited so far. Only one at a time.
+    /// </summary>
+    private sealed class RewordingDraft(QuestionModel question)
+    {
+        public string QuestionId { get; } = question.QuestionId;
+        public QuestionModel Original { get; } = question;
+        public string Text { get; set; } = question.Text;
+        public List<(string OptionId, string Text)> Options { get; } =
+            question.Options.OrderBy(o => o.SortOrder).Select(o => (o.OptionId, o.Text)).ToList();
+    }
+
+    private RewordingDraft? _rewording;
+    private bool _rewordSaving;
+    private string? _rewordError;
+    private ElementReference _rewordInput;
+    private readonly Dictionary<int, ElementReference> _rewordOptionInputs = new();
+
+    // Which fields the current _rewordError is about, so they're marked invalid and point at it
+    private bool _rewordInvalidQuestion;
+    private HashSet<int> _rewordInvalidOptions = [];
+    private readonly Dictionary<string, ElementReference> _questionHeadings = new();
+
+    // Set when a question's form closes; its heading gets focus once it has rendered again, as the
+    // control that had focus has gone.
+    private string? _focusQuestionId;
+
+    // Set when a question's form opens; its first field gets focus once it has rendered.
+    private bool _focusRewordInput;
+
+    private RenderFragment RewordForm(RewordingDraft rewording, int index) =>
+        @<div class="edit-question-body edit-reword">
+            <h3 class="pd-sr-only">Edit wording of question @(index + 1)</h3>
+            @if (_rewordError is not null)
+            {
+                <p id="reword-error" class="pd-error-msg" role="alert"><Icon Name="alert" Size="18" />@_rewordError</p>
+            }
+            <div class="pd-field">
+                <label for="reword-question" class="pd-label">Question</label>
+                <input id="reword-question" type="text" class="pd-input" @bind="rewording.Text" @ref="_rewordInput"
+                       aria-invalid="@(_rewordInvalidQuestion ? "true" : null)"
+                       aria-describedby="@(_rewordInvalidQuestion ? "reword-error" : null)" />
+            </div>
+
+            <fieldset class="edit-options-fieldset" aria-describedby="reword-options-hint">
+                <legend class="pd-label">Options</legend>
+                <p id="reword-options-hint" class="pd-hint">Fix the wording only. Every pick stays with its option.</p>
+                @for (var i = 0; i < rewording.Options.Count; i++)
+                {
+                    var optionIndex = i;
+                    <div class="edit-option-row">
+                        <label for="reword-option-@optionIndex" class="pd-sr-only">Option @(optionIndex + 1)</label>
+                        <span class="pd-muted pd-strong pd-tnum edit-option-num" aria-hidden="true">@(optionIndex + 1)</span>
+                        <input id="reword-option-@optionIndex" type="text" class="pd-input"
+                               value="@rewording.Options[optionIndex].Text"
+                               @onchange="e => rewording.Options[optionIndex] = (rewording.Options[optionIndex].OptionId, e.Value?.ToString() ?? string.Empty)"
+                               @ref="_rewordOptionInputs[optionIndex]"
+                               aria-invalid="@(_rewordInvalidOptions.Contains(optionIndex) ? "true" : null)"
+                               aria-describedby="@(_rewordInvalidOptions.Contains(optionIndex) ? "reword-error" : null)" />
+                    </div>
+                }
+            </fieldset>
+
+            <div class="edit-reword-actions">
+                <button type="button" class="pd-btn pd-btn-primary pd-btn-sm" disabled="@Busy" @onclick="SaveRewordingAsync">
+                    @(_rewordSaving ? "Saving…" : "Save wording")
+                </button>
+                <button type="button" class="pd-btn pd-btn-quiet pd-btn-sm" disabled="@Busy" @onclick="CancelRewording">Cancel<span class="pd-sr-only"> editing question @(index + 1)</span></button>
+            </div>
+        </div>;
+
     private PollDetailModel? _poll;
     private PollParticipationDetailModel? _participation;
     private bool _participationFailed;
@@ -362,7 +446,7 @@ else
     private ElementReference _questionInput;
     private readonly Dictionary<int, ElementReference> _optionInputs = new();
 
-    private bool Busy => _addingQuestion || _deleting || _publishing || _closing || _reschedulingSaving || _cancelSaving || _restoring;
+    private bool Busy => _addingQuestion || _deleting || _publishing || _closing || _reschedulingSaving || _cancelSaving || _restoring || _rewordSaving;
 
     private string PicksKeptText => _participation is { PickedCount: var picked }
         ? $"The {picked} {(picked == 1 ? "set" : "sets")} of picks are kept but hidden."
@@ -715,6 +799,149 @@ else
         finally
         {
             _closing = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusRewordInput && _rewording is not null)
+        {
+            _focusRewordInput = false;
+            await _rewordInput.FocusAsync();
+        }
+
+        if (_focusQuestionId is { } questionId && _questionHeadings.TryGetValue(questionId, out var heading))
+        {
+            _focusQuestionId = null;
+            await heading.FocusAsync();
+        }
+    }
+
+    private void StartRewording(QuestionModel question)
+    {
+        if (Busy) return;
+
+        _statusMessage = null;
+        _error = null;
+        ClearRewordError();
+        _rewording = new RewordingDraft(question);
+        _focusRewordInput = true;
+    }
+
+    private void CancelRewording()
+    {
+        if (_rewording is null) return;
+
+        _focusQuestionId = _rewording.QuestionId;
+        _rewording = null;
+        ClearRewordError();
+    }
+
+    private void ClearRewordError()
+    {
+        _rewordError = null;
+        _rewordInvalidQuestion = false;
+        _rewordInvalidOptions = [];
+    }
+
+    private async Task SaveRewordingAsync()
+    {
+        if (Busy || _rewording is not { } rewording || _poll is null) return;
+
+        _statusMessage = null;
+        _error = null;
+
+        var text = rewording.Text.Trim();
+        var options = rewording.Options.Select(o => (o.OptionId, Text: o.Text.Trim())).ToList();
+
+        // The same rules the API applies, checked here first so the admin isn't asked to confirm
+        // a change that's going to be refused anyway. Each error marks the fields it's about, and
+        // focus goes to the first of them.
+        ClearRewordError();
+        var blankOptions = options.Select((o, i) => (o.Text, i)).Where(o => o.Text.Length == 0).Select(o => o.i).ToHashSet();
+        var duplicateOptions = options.Select((o, i) => (o.Text, i))
+            .GroupBy(o => o.Text, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Select(o => o.i))
+            .ToHashSet();
+
+        if (text.Length == 0)
+        {
+            _rewordError = "Enter the question.";
+            _rewordInvalidQuestion = true;
+            await _rewordInput.FocusAsync();
+            return;
+        }
+
+        if (blankOptions.Count > 0 || duplicateOptions.Count > 0)
+        {
+            _rewordError = blankOptions.Count > 0 ? "Every option needs some text." : "Two options can't say the same thing.";
+            _rewordInvalidOptions = blankOptions.Count > 0 ? blankOptions : duplicateOptions;
+            if (_rewordOptionInputs.TryGetValue(_rewordInvalidOptions.Min(), out var optionInput))
+                await optionInput.FocusAsync();
+            return;
+        }
+
+        var original = rewording.Original;
+        var unchanged = text == original.Text
+            && options.All(o => original.Options.First(x => x.OptionId == o.OptionId).Text == o.Text);
+        if (unchanged)
+        {
+            CancelRewording();
+            return;
+        }
+
+        // Once picks are in, the new wording is what those players see next to the picks they
+        // made - fine for a typo, not for a change of meaning, so the admin confirms they know.
+        if (_poll.Status != "Draft" && _participation is not { PickedCount: 0 })
+        {
+            var who = _participation is { PickedCount: var picked }
+                ? $"{picked} {(picked == 1 ? "player has" : "players have")} already picked."
+                : "Players may already have picked.";
+            if (!await ConfirmDialog.ShowAsync(
+                    $"{who} They'll see the new wording next to the picks they've made, and every pick stays with its option. Change only the wording, not what the question means.",
+                    title: "Change the wording?",
+                    confirmLabel: "Save wording",
+                    cancelLabel: "Keep editing"))
+                return;
+        }
+
+        _rewordSaving = true;
+
+        try
+        {
+            var reworded = await Api.RewordQuestionAsync(PollId, rewording.QuestionId,
+                new RewordQuestionRequest(text, options.Select(o => new RewordOptionRequest(o.OptionId, o.Text)).ToList()));
+
+            // Applied from the response rather than reloaded: the poll is read through an index
+            // that can lag a write, which would show the old wording under "Reworded …".
+            var newWording = options.ToDictionary(o => o.OptionId, o => o.Text);
+            var updated = reworded ?? original with
+            {
+                Text = text,
+                Options = original.Options.Select(o => o with { Text = newWording.GetValueOrDefault(o.OptionId, o.Text) }).ToList()
+            };
+            _poll = _poll with
+            {
+                Questions = _poll.Questions.Select(q => q.QuestionId == updated.QuestionId ? updated : q).ToList()
+            };
+
+            _rewording = null;
+            ClearRewordError();
+            _statusMessage = $"Reworded “{text}”.";
+            _focusQuestionId = rewording.QuestionId;
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            _rewordError = ex.ApiMessage ?? "That wording couldn't be saved. Please check it and try again.";
+        }
+        catch (Exception)
+        {
+            _rewordError = "Failed to save the wording. Please try again.";
+        }
+        finally
+        {
+            _rewordSaving = false;
         }
     }
 

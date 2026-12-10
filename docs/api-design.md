@@ -71,8 +71,16 @@ the Open GSI2 key) and out of both participation counts.
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | POST | `/polls/{pollId}/questions` | Admin | Add a question with options |
-| PUT | `/polls/{pollId}/questions/{questionId}` | Admin | Edit question/options |
+| PUT | `/polls/{pollId}/questions/{questionId}` | Admin | Reword a question: new text for it and for every one of its existing options, named by `optionId` |
 | DELETE | `/polls/{pollId}/questions/{questionId}` | Admin | Remove a question |
+
+Adding and deleting are allowed while Draft or Open. Rewording is allowed in every status, Scored
+and Cancelled included: it changes only text, keeping the question's and options' ids, so every pick
+stands. The PUT body is `{ "text": "...", "options": [{ "optionId": "...", "text": "..." }] }`, and
+must name exactly the question's existing options - one added, missing, unknown or repeated is a
+400, since adding, removing or replacing an option isn't a rewording. Both adding and rewording
+apply the same wording rules (`QuestionWording` in Domain): text trimmed, question and options
+non-blank, no two options alike ignoring case, and at least two options when adding.
 
 ### Scoring
 

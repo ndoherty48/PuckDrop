@@ -98,5 +98,13 @@ public class CancelledPollTests(AppHostFixture fixture)
 
         await fixture.GotoWithBootstrapRetryAsync(friend, new Uri(fixture.BlazorBaseUri, $"poll/{pollId}").ToString());
         await Assertions.Expect(friend.GetByLabel("Yes")).ToBeCheckedAsync();
+
+        // ── Tidy up: close voting, so the restored poll doesn't stay Open ─────────────────────
+        // Home leads with the soonest Open poll, and tests that run after this one expect that to
+        // be the poll they just created - this one, picked and due tonight, would take its place.
+        await admin.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Close voting", Exact = true }).ClickAsync();
+        await AdminPollActions.ConfirmAsync(admin, "Close voting");
+        await Assertions.Expect(admin.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Voting closed" }))
+            .ToBeVisibleAsync();
     }
 }

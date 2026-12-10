@@ -222,20 +222,97 @@ public class DynamoDbPollRepository(IAmazonDynamoDB dynamoDb) : IPollRepository
         // A transaction with zero items is a ValidationException, not a no-op.
         if (questions.Count == 0) return;
 
+        // An update of correctOptionId alone, not a Put of the whole item: a Put would write back
+        // the wording scoring read, undoing a rewording that landed in between.
         var transactItems = questions.Select(q => new TransactWriteItem
         {
-            Put = new Put
-            {
-                TableName = DynamoDbKeys.TableName,
-                Item = ToQuestionAttributes(DynamoDbMapper.ToItem(q))
-            }
+            Update = q.CorrectOptionId is { } correctOptionId
+                ? new Update
+                {
+                    TableName = DynamoDbKeys.TableName,
+                    Key = QuestionKey(q),
+                    UpdateExpression = "SET correctOptionId = :correctOptionId",
+                    ConditionExpression = "attribute_exists(PK)",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":correctOptionId"] = new(correctOptionId)
+                    }
+                }
+                : new Update
+                {
+                    TableName = DynamoDbKeys.TableName,
+                    Key = QuestionKey(q),
+                    UpdateExpression = "REMOVE correctOptionId",
+                    ConditionExpression = "attribute_exists(PK)"
+                }
         }).ToList();
 
-        await dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
-        {
-            TransactItems = transactItems
-        }, cancellationToken);
+        await WriteToExistingItemsAsync(transactItems,
+            $"A question in poll '{questions[0].PollId}' no longer exists.", cancellationToken);
     }
+
+    public async Task RewordQuestionAsync(
+        Question question, IReadOnlyList<Option> options, CancellationToken cancellationToken = default)
+    {
+        // Updates of the text alone, not Puts: a Put would write back whatever correct option was
+        // read, undoing a re-score that landed in between. attribute_exists stops an update from
+        // quietly creating a half-item for a question or option deleted since it was read.
+        // "text" isn't a DynamoDB reserved word, but it's aliased anyway so it never matters.
+        var transactItems = new List<TransactWriteItem>
+        {
+            new() { Update = TextUpdate(QuestionKey(question), question.Text) }
+        };
+
+        transactItems.AddRange(options.Select(o => new TransactWriteItem
+        {
+            Update = TextUpdate(new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new(DynamoDbKeys.PollPK(question.PollId)),
+                ["SK"] = new(DynamoDbKeys.OptionSK(o.QuestionId, o.SortOrder))
+            }, o.Text)
+        }));
+
+        await WriteToExistingItemsAsync(transactItems,
+            $"Question '{question.QuestionId}' or one of its options no longer exists.", cancellationToken);
+
+        static Update TextUpdate(Dictionary<string, AttributeValue> key, string text) => new()
+        {
+            TableName = DynamoDbKeys.TableName,
+            Key = key,
+            UpdateExpression = "SET #text = :text",
+            ConditionExpression = "attribute_exists(PK)",
+            ExpressionAttributeNames = new Dictionary<string, string> { ["#text"] = "text" },
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":text"] = new(text) }
+        };
+    }
+
+    /// <summary>
+    /// Runs a transaction of updates conditioned on attribute_exists(PK), turning a failed
+    /// condition - an item deleted since it was read, e.g. by another admin - into a
+    /// KeyNotFoundException (a 404) rather than an unmapped TransactionCanceledException (a 500).
+    /// </summary>
+    private async Task WriteToExistingItemsAsync(
+        List<TransactWriteItem> transactItems, string notFoundMessage, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
+            {
+                TransactItems = transactItems
+            }, cancellationToken);
+        }
+        catch (TransactionCanceledException ex)
+            when (ex.CancellationReasons?.Any(r => r.Code == "ConditionalCheckFailed") == true)
+        {
+            throw new KeyNotFoundException(notFoundMessage, ex);
+        }
+    }
+
+    private static Dictionary<string, AttributeValue> QuestionKey(Question question) => new()
+    {
+        ["PK"] = new(DynamoDbKeys.PollPK(question.PollId)),
+        ["SK"] = new(DynamoDbKeys.QuestionSK(question.SortOrder, question.QuestionId))
+    };
 
     // ─── Attribute Helpers ────────────────────────────────────────────────────
 

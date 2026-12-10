@@ -23,5 +23,17 @@ public interface IPollRepository
     Task SavePollAsync(GameDayPoll poll, DateOnly? previousGameDate = null, CancellationToken cancellationToken = default);
     Task SaveQuestionAsync(Question question, IReadOnlyList<Option> options, CancellationToken cancellationToken = default);
     Task DeleteQuestionAsync(string pollId, string questionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves each question's correct option, and nothing else about it - so a rewording that
+    /// lands at the same time can't be undone by scoring writing back the wording it read.
+    /// </summary>
     Task UpdateQuestionsAsync(IReadOnlyList<Question> questions, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves the text of a question and its options, and nothing else about them - not the
+    /// correct option, which scoring may be setting at the same time. Throws if the question or
+    /// any option no longer exists, rather than recreating it.
+    /// </summary>
+    Task RewordQuestionAsync(Question question, IReadOnlyList<Option> options, CancellationToken cancellationToken = default);
 }

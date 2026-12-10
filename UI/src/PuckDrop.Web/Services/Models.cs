@@ -99,6 +99,10 @@ public record CreateQuestionRequest(string Text, int SortOrder, List<CreateOptio
 
 public record CreateOptionRequest(string Text, int SortOrder);
 
+public record RewordQuestionRequest(string Text, List<RewordOptionRequest> Options);
+
+public record RewordOptionRequest(string OptionId, string Text);
+
 public record SubmitAnswersRequest(List<AnswerItem> Answers);
 
 public record AnswerItem(string QuestionId, string SelectedOptionId);
