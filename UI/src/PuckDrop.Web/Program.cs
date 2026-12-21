@@ -31,8 +31,13 @@ Console.WriteLine($"[PuckDrop] API base URL: {apiBaseUrl}");
 // Matches LambdaEntryPoint's UsePathBase and both API Gateway routes.
 var baseUri = new Uri(apiBaseUrl.TrimEnd('/') + "/puckdrop/");
 
-// Attaches the bearer token to API calls.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddTransient<AuthRecoveryHandler>();
+
+// Attaches the bearer token to API calls. AuthRecoveryHandler goes first (outermost) so it sees
+// AuthorizationMessageHandler's AccessTokenNotAvailableException as well as the API's 401s.
 builder.Services.AddHttpClient<PuckDropApiClient>(client => client.BaseAddress = baseUri)
+    .AddHttpMessageHandler<AuthRecoveryHandler>()
     .AddHttpMessageHandler(sp => sp.GetRequiredService<AuthorizationMessageHandler>()
         .ConfigureHandler(authorizedUrls: [apiBaseUrl]));
 

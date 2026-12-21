@@ -25,7 +25,7 @@ dotnet test PuckDrop.slnx         # Run all tests (xUnit v3 on Microsoft.Testing
 
 `API/tests/` and `UI/tests/` hold four xUnit v3 test projects — `PuckDrop.Domain.Tests`,
 `PuckDrop.Application.Tests`, `PuckDrop.Api.Tests` (all pure/fast, no external dependencies), and
-`PuckDrop.Web.Tests` (unit tests plus bUnit component tests) — 504 tests total, covered in
+`PuckDrop.Web.Tests` (unit tests plus bUnit component tests) — 512 tests total, covered in
 `docs/implementation-plan.md`'s Phase 7.
 
 A fifth project, `tests/PuckDrop.E2ETests/` (repo-root `tests/`, not under `API/`/`UI/` — it's
@@ -306,6 +306,18 @@ refresh token, for up to the app client's 30-day `RefreshTokenValidity` (rotatio
 `DeploymentStack`). Logout revokes the refresh token best-effort before the provider logout
 redirect. If a Blazor upgrade removes the hook the script no-ops; `PersistentLoginTests` and
 `LogoutTests` (E2E) guard both behaviours.
+
+Two stuck states are recovered from, because Blazor leaves both in place. A login callback it can't
+complete (its one-time state is gone, e.g. the browser reopened the callback URL) returns
+`OperationCompleted`, which `RemoteAuthenticatorView` ignores, sitting on "Completing login…"
+forever; `persist-login.js` reports success instead outside an iframe, so the app goes home and
+re-logs in if needed. A saved login whose refresh token the provider rejects (`invalid_grant`) is
+removed by the same script rather than kept, since Blazor would otherwise keep showing the user as
+signed in while every token request failed. Separately, `Auth/AuthRecoveryHandler` (outermost on
+`PuckDropApiClient`) turns `AccessTokenNotAvailableException` or an API 401 into an interactive
+re-login back to the same page, at most once per two minutes per tab (a sessionStorage timestamp)
+so a misconfigured API can't cause a redirect loop. `AuthRecoveryTests` (E2E) covers all four
+paths.
 
 Pages are split into
 top-level (`Home`, `Poll`, `Leaderboard`, `History`, `Results`) and `Pages/Admin/*`
