@@ -1,4 +1,5 @@
 using PuckDrop.Domain.Entities;
+using PuckDrop.Domain.Enums;
 using PuckDrop.Application.Models;
 
 namespace PuckDrop.Application.Repositories;
@@ -20,7 +21,17 @@ public interface IPollRepository
     /// changed from that value - the season-collection copy is keyed by game date, so a save that
     /// changes it needs the old copy deleted or it's left behind as a stale duplicate.
     /// </summary>
-    Task SavePollAsync(GameDayPoll poll, DateOnly? previousGameDate = null, CancellationToken cancellationToken = default);
+    /// <param name="expectedStatus">
+    /// The status the poll was read with, for saves that mustn't overwrite someone else's change of
+    /// status in the meantime: putting a poll back to Open after its picks were revealed would let
+    /// players change theirs.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown, with nothing saved, if the stored poll is no longer in <paramref name="expectedStatus"/>.
+    /// </exception>
+    Task SavePollAsync(
+        GameDayPoll poll, DateOnly? previousGameDate = null, PollStatus? expectedStatus = null,
+        CancellationToken cancellationToken = default);
     Task SaveQuestionAsync(Question question, IReadOnlyList<Option> options, CancellationToken cancellationToken = default);
     Task DeleteQuestionAsync(string pollId, string questionId, CancellationToken cancellationToken = default);
 

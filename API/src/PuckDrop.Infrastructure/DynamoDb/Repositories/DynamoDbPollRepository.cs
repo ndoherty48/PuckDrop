@@ -109,14 +109,23 @@ public class DynamoDbPollRepository(IAmazonDynamoDB dynamoDb) : IPollRepository
     }
 
     public async Task SavePollAsync(
-        GameDayPoll poll, DateOnly? previousGameDate = null, CancellationToken cancellationToken = default)
+        GameDayPoll poll, DateOnly? previousGameDate = null, PollStatus? expectedStatus = null,
+        CancellationToken cancellationToken = default)
     {
         var mainItem = ToPollAttributes(DynamoDbMapper.ToItem(poll));
         var collectionItem = ToPollAttributes(DynamoDbMapper.ToSeasonCollectionItem(poll));
 
+        var mainPut = new Put { TableName = DynamoDbKeys.TableName, Item = mainItem };
+        if (expectedStatus is { } expected)
+        {
+            mainPut.ConditionExpression = "#status = :expected";
+            mainPut.ExpressionAttributeNames = new() { ["#status"] = "status" };
+            mainPut.ExpressionAttributeValues = new() { [":expected"] = new(expected.ToString()) };
+        }
+
         var transactItems = new List<TransactWriteItem>
         {
-            new() { Put = new Put { TableName = DynamoDbKeys.TableName, Item = mainItem } },
+            new() { Put = mainPut },
             new() { Put = new Put { TableName = DynamoDbKeys.TableName, Item = collectionItem } }
         };
 
@@ -138,10 +147,19 @@ public class DynamoDbPollRepository(IAmazonDynamoDB dynamoDb) : IPollRepository
             });
         }
 
-        await dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
+        try
         {
-            TransactItems = transactItems
-        }, cancellationToken);
+            await dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
+            {
+                TransactItems = transactItems
+            }, cancellationToken);
+        }
+        catch (TransactionCanceledException ex)
+            when (ex.CancellationReasons?.Any(r => r.Code == "ConditionalCheckFailed") == true)
+        {
+            throw new InvalidOperationException(
+                "This poll's status changed while you were saving. Reload the page and try again.", ex);
+        }
     }
 
     public async Task SaveQuestionAsync(Question question, IReadOnlyList<Option> options, CancellationToken cancellationToken = default)

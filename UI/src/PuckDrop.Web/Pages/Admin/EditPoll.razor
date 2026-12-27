@@ -476,7 +476,8 @@ else
 
     // The API locks the setting once voting has closed, by its own clock
     private bool CanChangePickReveal =>
-        _poll is { Status: "Draft" } || (_poll is { Status: "Open" } open && DateTime.UtcNow < open.Deadline);
+        _poll is { Status: "Draft" }
+        || (_poll is { Status: "Open", PicksRevealed: false } open && DateTime.UtcNow < open.Deadline);
 
     private bool ClosingShowsPicks => _poll?.PickReveal == PickReveal.WhenVotingCloses;
 
@@ -664,14 +665,8 @@ else
         try
         {
             var updated = await Api.UpdatePollAsync(PollId, new UpdatePollRequest(PickReveal: _pickReveal));
-            _poll = _poll with
-            {
-                PickReveal = updated?.PickReveal ?? _pickReveal,
-                PicksRevealed = updated?.PicksRevealed ?? _poll.PicksRevealed
-            };
-            _statusMessage = ClosingShowsPicks
-                ? "Everyone's picks will be shown when voting closes."
-                : "Everyone's picks will be shown after scoring.";
+            _poll = _poll with { PickReveal = updated?.PickReveal ?? _pickReveal };
+            _statusMessage = $"Everyone's picks will be shown {DisplayText.WhenPicksAreShown(_poll.PickReveal)}.";
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
         {
@@ -840,7 +835,7 @@ else
         _error = null;
 
         if (!await ConfirmDialog.ShowAsync(
-                $"Voting for \"{_poll.Title}\" will close{(ClosingShowsPicks ? " and everyone's picks will be shown" : "")}. This cannot be undone.",
+                DisplayText.CloseVotingWarning(_poll.Title, _poll.PickReveal),
                 title: "Close voting?",
                 confirmLabel: "Close voting",
                 danger: true))
@@ -851,7 +846,7 @@ else
         try
         {
             var updated = await Api.ClosePollAsync(PollId);
-            _poll = _poll with { Status = updated?.Status ?? "Closed", PicksRevealed = updated?.PicksRevealed ?? ClosingShowsPicks };
+            _poll = _poll with { Status = updated?.Status ?? "Closed", PickReveal = updated?.PickReveal ?? _poll.PickReveal };
             _pickReveal = _poll.PickReveal;
             _statusMessage = $"Voting is closed for “{_poll.Title}”.";
 

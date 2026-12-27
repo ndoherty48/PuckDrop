@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using PuckDrop.Web.Services;
+
 namespace PuckDrop.Web.Display;
 
 /// <summary>
@@ -103,4 +105,14 @@ public static class DisplayText
         var others = names.Count - max;
         return $"{string.Join(", ", names.Take(max))} and {others} {(others == 1 ? "other" : "others")}";
     }
+
+    /// <summary>Finishes "Everyone's picks are shown …" for a poll's <see cref="PickReveal"/>.</summary>
+    public static string WhenPicksAreShown(string pickReveal) =>
+        pickReveal == PickReveal.WhenVotingCloses ? "when voting closes" : "after scoring";
+
+    /// <summary>What an admin confirms before closing voting on a poll.</summary>
+    public static string CloseVotingWarning(string pollTitle, string pickReveal) =>
+        $"Voting for \"{pollTitle}\" will close"
+        + (pickReveal == PickReveal.WhenVotingCloses ? " and everyone's picks will be shown" : "")
+        + ". This cannot be undone.";
 }

@@ -946,7 +946,7 @@ public class EditPollTests : BunitContext
         Assert.DoesNotContain("shows everyone's picks straight away", cut.Markup);
 
         cut.Find("input[value=WhenVotingCloses]").Change("WhenVotingCloses");
-        cut.Find(".edit-reveal button").Click();
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save when picks are shown").Click();
 
         cut.WaitForAssertion(() =>
         {
@@ -970,7 +970,7 @@ public class EditPollTests : BunitContext
         {
             Assert.All(cut.FindAll("input[name=pickReveal]"), radio => Assert.True(radio.HasAttribute("disabled")));
             Assert.Contains("Voting has closed, so this can't be changed.", cut.Markup);
-            Assert.Empty(cut.FindAll(".edit-reveal button"));
+            Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("when picks are shown"));
         });
     }
 }

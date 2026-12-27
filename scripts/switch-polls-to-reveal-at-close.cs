@@ -10,6 +10,9 @@
 //   dotnet run scripts/switch-polls-to-reveal-at-close.cs              lists what would change
 //   dotnet run scripts/switch-polls-to-reveal-at-close.cs -- --apply   changes it
 //
+// Saving an old poll after the release but before this runs writes AfterScoring on it, just as an admin
+// choosing it would. Those are listed as CHECK and never changed: switch them on Edit poll if need be.
+//
 // Uses the usual AWS credentials and region (AWS_PROFILE, AWS_REGION). Safe to run again.
 
 using System.Globalization;
@@ -38,14 +41,18 @@ do
         ConsistentRead = true,
         ExclusiveStartKey = startKey,
         // The main copy of each poll; the season's copy is found from it below
-        FilterExpression = "SK = :poll AND attribute_not_exists(pickReveal)",
-        ExpressionAttributeValues = new() { [":poll"] = new(DynamoDbKeys.PollSK) }
+        FilterExpression = "SK = :poll AND (attribute_not_exists(pickReveal) OR pickReveal = :afterScoring)",
+        ExpressionAttributeValues = new()
+        {
+            [":poll"] = new(DynamoDbKeys.PollSK),
+            [":afterScoring"] = new(nameof(PickReveal.AfterScoring))
+        }
     });
     polls.AddRange(page.Items ?? []);
     startKey = page.LastEvaluatedKey;
 } while (startKey is { Count: > 0 });
 
-int switched = 0, left = 0, changedMeanwhile = 0;
+int switched = 0, left = 0, toCheck = 0, changedMeanwhile = 0;
 foreach (var poll in polls)
 {
     var name = $"{poll["title"].S} ({poll["status"].S}, {poll["pollId"].S})";
@@ -53,6 +60,13 @@ foreach (var poll in polls)
     {
         left++;
         Console.WriteLine($"Leave   {name}");
+        continue;
+    }
+
+    if (poll.ContainsKey("pickReveal"))
+    {
+        toCheck++;
+        Console.WriteLine($"CHECK   {name}: already set to After scoring, by an admin or by a save since the release.");
         continue;
     }
 
@@ -67,7 +81,7 @@ foreach (var poll in polls)
     Console.WriteLine($"Switch  {name}");
 }
 
-Console.WriteLine($"{switched} {(apply ? "switched" : "to switch")}, {left} left alone, {changedMeanwhile} skipped.");
+Console.WriteLine($"{switched} {(apply ? "switched" : "to switch")}, {left} left alone, {toCheck} to check, {changedMeanwhile} skipped.");
 if (!apply && switched > 0)
     Console.WriteLine("Nothing was changed. Add -- --apply to change them.");
 return changedMeanwhile == 0 ? 0 : 1;

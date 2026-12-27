@@ -76,7 +76,7 @@
 - **Before scoring**, once picks are revealed, the same page is "Everyone's picks": "Voting closed" and
   "Not scored yet" badges, and no points, correct answers or marks. Desktop keeps the player-by-question
   table, in name order; phones group players under the option they picked
-- **Only visible** once the poll's picks are revealed. Until then it says results aren't available yet.
+- **Only visible** once the poll's picks are revealed. Until then it says they aren't shown yet.
   A cancelled poll never shows picks, so it has no results page to explain itself on; that's the Poll
   page's job (above)
 

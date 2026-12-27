@@ -130,7 +130,7 @@ public class ResultsTests : BunitContext
 
         var cut = RenderResults(handler);
 
-        cut.WaitForAssertion(() => Assert.Contains("Results aren't available for this poll yet.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Everyone's picks aren't shown for this poll yet.", cut.Markup));
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class ResultsTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("Results aren't available for this poll yet.", cut.Markup);
+            Assert.Contains("Everyone's picks aren't shown for this poll yet.", cut.Markup);
             Assert.Empty(cut.FindAll("[role=alert]"));
         });
     }
