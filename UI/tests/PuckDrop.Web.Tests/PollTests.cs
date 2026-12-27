@@ -213,4 +213,17 @@ public class PollTests : BunitContext
             Assert.NotEmpty(cut.FindAll($"a[href='results/{PollId}']"));
         });
     }
+
+    [Fact]
+    public void PicksRevealedByTheServer_IsShownAsClosed_OnADeviceWhoseClockIsBehind()
+    {
+        var cut = RenderPoll(DateTime.UtcNow.AddMinutes(5),
+            change: p => p with { PickReveal = PickReveal.WhenVotingCloses, PicksRevealed = true });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(FindSubmitButton(cut));
+            Assert.NotEmpty(cut.FindAll($"a[href='results/{PollId}']"));
+        });
+    }
 }

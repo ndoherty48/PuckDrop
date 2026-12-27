@@ -15,7 +15,7 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
         DateOnly gameDate,
         DateTime deadline,
         string createdBy,
-        PickReveal pickReveal = PickReveal.WhenVotingCloses,
+        PickReveal? pickReveal = null,
         CancellationToken cancellationToken = default)
     {
         var season = await seasonService.EnsureSeasonExistsAsync(gameDate, cancellationToken);
@@ -27,7 +27,8 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
             GameDate = gameDate,
             Title = title,
             Deadline = deadline.ToUniversalTime(),
-            PickReveal = pickReveal,
+            // Not the entity's own default, which is what polls stored without a setting mean
+            PickReveal = pickReveal ?? PickReveal.WhenVotingCloses,
             CreatedBy = createdBy,
             CreatedAt = DateTime.UtcNow
         };
@@ -68,7 +69,7 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
         if (deadline.HasValue)
             poll.ChangeDeadline(deadline.Value.ToUniversalTime(), utcNow);
 
-        await pollRepository.SavePollAsync(poll, cancellationToken: cancellationToken);
+        await pollRepository.SavePollAsync(poll, expectedStatus: poll.Status, cancellationToken: cancellationToken);
         return poll;
     }
 
@@ -145,9 +146,11 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
     {
         var poll = await GetPollOrThrowAsync(pollId, cancellationToken);
 
+        // Also what Restore returns it to, so a stale one would reopen a poll closed in the meantime
+        var statusAsRead = poll.Status;
         poll.Cancel(reason, cancelledBy, cancelledByName, DateTime.UtcNow);
 
-        await pollRepository.SavePollAsync(poll, cancellationToken: cancellationToken);
+        await pollRepository.SavePollAsync(poll, expectedStatus: statusAsRead, cancellationToken: cancellationToken);
         return poll;
     }
 

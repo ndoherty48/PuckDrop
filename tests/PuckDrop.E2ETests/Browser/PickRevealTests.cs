@@ -45,9 +45,15 @@ public class PickRevealTests(AppHostFixture fixture)
         await friend.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Submit picks" }).ClickAsync();
         await Assertions.Expect(friend.GetByText("Your picks have been submitted!")).ToBeVisibleAsync();
 
-        await fixture.GotoWithBootstrapRetryAsync(friend, resultsUrl);
-        await Assertions.Expect(friend.GetByText("Results aren't available for this poll yet.")).ToBeVisibleAsync();
-        await Assertions.Expect(friend.GetByText(TestData.FriendDisplayName).And(friend.Locator("main *"))).ToHaveCountAsync(0);
+        // Nor can the admin
+        foreach (var page in new[] { friend, admin })
+        {
+            await fixture.GotoWithBootstrapRetryAsync(page, resultsUrl);
+            await Assertions.Expect(page.GetByText("Everyone's picks aren't shown for this poll yet.")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Main).GetByText(TestData.FriendDisplayName)).ToHaveCountAsync(0);
+        }
+
+        await fixture.GotoWithBootstrapRetryAsync(admin, editUrl);
 
         // ── Admin closes voting: the friend finds the picks from History ─────────────────────
         await admin.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Close voting", Exact = true }).ClickAsync();
@@ -56,10 +62,10 @@ public class PickRevealTests(AppHostFixture fixture)
         await Assertions.Expect(admin.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Voting closed" }))
             .ToBeVisibleAsync();
 
-        await friend.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "History" }).ClickAsync();
+        await friend.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "History", Exact = true }).ClickAsync();
         await friend.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = $"See everyone's picks for {title}" }).ClickAsync();
         await Assertions.Expect(friend.GetByText("Not scored yet")).ToBeVisibleAsync();
-        Assert.Equal(resultsUrl, friend.Url);
+        Assert.EndsWith($"/results/{pollId}", friend.Url);
         var friendRow = friend.Locator("tr", new PageLocatorOptions { HasText = TestData.FriendDisplayName });
         await Assertions.Expect(friendRow).ToContainTextAsync("Yes");
         await Assertions.Expect(friend.GetByRole(AriaRole.Columnheader, new PageGetByRoleOptions { Name = "Points" }))

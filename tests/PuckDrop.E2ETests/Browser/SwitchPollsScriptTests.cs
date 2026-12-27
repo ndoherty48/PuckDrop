@@ -56,13 +56,14 @@ public class SwitchPollsScriptTests(AppHostFixture fixture)
             Assert.Contains("Nothing was changed.", dryRun);
             await ExpectAsync(open, null);
 
-            await RunScriptAsync(ct, "--apply");
+            var applied = await RunScriptAsync(ct, "--apply");
 
             await ExpectAsync(draft, Switched);
             await ExpectAsync(open, Switched);
             foreach (var pollId in new[] { openPastDeadline, closed, scored, cancelled })
                 await ExpectAsync(pollId, null);
             await ExpectAsync(alreadySet, "AfterScoring");
+            Assert.Contains(applied.Split('\n'), line => line.StartsWith("CHECK") && line.Contains(alreadySet));
 
             // Safe to run twice
             Assert.StartsWith("0 switched", (await RunScriptAsync(ct, "--apply")).Trim().Split('\n')[^1]);

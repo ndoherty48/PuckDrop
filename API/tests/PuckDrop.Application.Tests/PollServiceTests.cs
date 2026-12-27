@@ -146,7 +146,7 @@ public class PollServiceTests
             service.RescheduleAsync(PollId, new DateOnly(2026, 9, 1), DateTime.UtcNow, TestContext.Current.CancellationToken)); // "2026-27" season
 
         await pollRepository.DidNotReceive().SavePollAsync(
-            Arg.Any<GameDayPoll>(), Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>());
+            Arg.Any<GameDayPoll>(), Arg.Any<DateOnly?>(), Arg.Any<PollStatus?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -163,6 +163,7 @@ public class PollServiceTests
         await pollRepository.Received(1).SavePollAsync(
             Arg.Is<GameDayPoll>(p => p.Deadline == newDeadline.ToUniversalTime()),
             previousGameDate: null,
+            expectedStatus: Arg.Any<PollStatus?>(),
             cancellationToken: Arg.Any<CancellationToken>());
     }
 
@@ -247,7 +248,7 @@ public class PollServiceTests
         Assert.Equal("admin-2", poll.CancelledBy);
         Assert.Equal("Ciara D.", poll.CancelledByName);
         await pollRepository.Received(1).SavePollAsync(
-            Arg.Is<GameDayPoll>(p => p.Status == PollStatus.Cancelled), Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>());
+            Arg.Is<GameDayPoll>(p => p.Status == PollStatus.Cancelled), Arg.Any<DateOnly?>(), PollStatus.Open, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -266,7 +267,7 @@ public class PollServiceTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.CancelPollAsync(PollId, "Postponed: storm.", "admin-2", "Ciara D.", TestContext.Current.CancellationToken));
-        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default);
+        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default, default);
     }
 
     [Fact]
@@ -280,7 +281,7 @@ public class PollServiceTests
 
         Assert.Equal(PollStatus.Closed, poll.Status);
         await pollRepository.Received(1).SavePollAsync(
-            Arg.Is<GameDayPoll>(p => p.Status == PollStatus.Closed), Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>());
+            Arg.Is<GameDayPoll>(p => p.Status == PollStatus.Closed), Arg.Any<DateOnly?>(), Arg.Any<PollStatus?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -483,7 +484,7 @@ public class PollServiceTests
 
         Assert.Equal(PickReveal.AfterScoring, result.PickReveal);
         Assert.Equal((title, deadline), (result.Title, result.Deadline));
-        await pollRepository.Received(1).SavePollAsync(poll, cancellationToken: Arg.Any<CancellationToken>());
+        await pollRepository.Received(1).SavePollAsync(poll, expectedStatus: PollStatus.Open, cancellationToken: Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -495,7 +496,7 @@ public class PollServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(
             PollId, null, DateTime.UtcNow.AddDays(1), PickReveal.WhenVotingCloses, TestContext.Current.CancellationToken));
 
-        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default);
+        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default, default);
     }
 
     [Fact]
@@ -507,6 +508,6 @@ public class PollServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(
             PollId, null, DateTime.UtcNow.AddDays(1), cancellationToken: TestContext.Current.CancellationToken));
 
-        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default);
+        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default, default);
     }
 }

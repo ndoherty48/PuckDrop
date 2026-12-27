@@ -274,7 +274,7 @@ else
     {
         if (_actionInProgress) return;
         if (!await ConfirmDialog.ShowAsync(
-                $"Voting for \"{poll.Title}\" will close{(poll.PickReveal == PickReveal.WhenVotingCloses ? " and everyone's picks will be shown" : "")}. This cannot be undone.",
+                DisplayText.CloseVotingWarning(poll.Title, poll.PickReveal),
                 title: "Close voting?",
                 confirmLabel: "Close voting",
                 danger: true))
