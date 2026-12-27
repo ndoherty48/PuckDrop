@@ -35,6 +35,11 @@ _Avoid_: Vote, answer, prediction
 One multiple-choice prediction in a game day poll, graded once the game's result is known.
 _Avoid_: Prediction, item
 
+**Reveal**:
+The moment a poll's picks become visible to every player: when voting closes or after scoring, as
+set on the poll. Never while picks can still change.
+_Avoid_: Publish (that opens a poll for picks), results (those need scoring)
+
 **Rewording**:
 Changing the wording of a question or its options without changing what can be picked. Every pick
 stands as made, since it follows the option rather than its wording. Allowed at any point, even after

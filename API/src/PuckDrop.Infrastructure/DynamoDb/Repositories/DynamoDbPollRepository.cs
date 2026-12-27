@@ -336,6 +336,7 @@ public class DynamoDbPollRepository(IAmazonDynamoDB dynamoDb) : IPollRepository
         if (item.GSI1SK is not null) attrs["GSI1SK"] = new(item.GSI1SK);
         if (item.GSI2PK is not null) attrs["GSI2PK"] = new(item.GSI2PK);
         if (item.GSI2SK is not null) attrs["GSI2SK"] = new(item.GSI2SK);
+        if (item.PickReveal is not null) attrs["pickReveal"] = new(item.PickReveal);
         if (item.CancelledFromStatus is not null) attrs["cancelledFromStatus"] = new(item.CancelledFromStatus);
         if (item.CancellationReason is not null) attrs["cancellationReason"] = new(item.CancellationReason);
         if (item.CancelledBy is not null) attrs["cancelledBy"] = new(item.CancelledBy);
@@ -396,6 +397,7 @@ public class DynamoDbPollRepository(IAmazonDynamoDB dynamoDb) : IPollRepository
             Status = attrs["status"].S,
             CreatedBy = attrs["createdBy"].S,
             CreatedAt = DateTime.Parse(attrs["createdAt"].S),
+            PickReveal = attrs.GetValueOrDefault("pickReveal")?.S,
             CancelledFromStatus = attrs.GetValueOrDefault("cancelledFromStatus")?.S,
             CancellationReason = attrs.GetValueOrDefault("cancellationReason")?.S,
             CancelledBy = attrs.GetValueOrDefault("cancelledBy")?.S,

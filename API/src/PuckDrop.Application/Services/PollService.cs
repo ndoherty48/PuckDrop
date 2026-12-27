@@ -15,6 +15,7 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
         DateOnly gameDate,
         DateTime deadline,
         string createdBy,
+        PickReveal pickReveal = PickReveal.WhenVotingCloses,
         CancellationToken cancellationToken = default)
     {
         var season = await seasonService.EnsureSeasonExistsAsync(gameDate, cancellationToken);
@@ -26,6 +27,7 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
             GameDate = gameDate,
             Title = title,
             Deadline = deadline.ToUniversalTime(),
+            PickReveal = pickReveal,
             CreatedBy = createdBy,
             CreatedAt = DateTime.UtcNow
         };
@@ -35,12 +37,18 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
     }
 
     /// <summary>
-    /// Updates a poll's title and/or deadline. Only allowed while Draft or Open.
+    /// Updates a poll's title, deadline and/or when everyone's picks are shown. Only allowed while
+    /// Draft or Open.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the poll isn't Draft or Open, if the deadline would move once picks are revealed,
+    /// or if the setting would change once voting has closed.
+    /// </exception>
     public async Task<GameDayPoll> UpdatePollAsync(
         string pollId,
         string? title,
         DateTime? deadline,
+        PickReveal? pickReveal = null,
         CancellationToken cancellationToken = default)
     {
         var poll = await GetPollOrThrowAsync(pollId, cancellationToken);
@@ -51,8 +59,14 @@ public class PollService(IPollRepository pollRepository, SeasonService seasonSer
         if (title is not null)
             poll.Title = title;
 
+        // The setting first, so it's checked against the deadline as it stands: a request moving
+        // both can't use its own new deadline to unlock the setting.
+        var utcNow = DateTime.UtcNow;
+        if (pickReveal is { } reveal)
+            poll.ChangePickReveal(reveal, utcNow);
+
         if (deadline.HasValue)
-            poll.Deadline = deadline.Value.ToUniversalTime();
+            poll.ChangeDeadline(deadline.Value.ToUniversalTime(), utcNow);
 
         await pollRepository.SavePollAsync(poll, cancellationToken: cancellationToken);
         return poll;

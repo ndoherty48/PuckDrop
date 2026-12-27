@@ -35,6 +35,12 @@ public class PollItem : DynamoDbItem
     [DynamoDBProperty("createdAt")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Missing on polls saved before the setting existed, which reads as AfterScoring.
+    /// </summary>
+    [DynamoDBProperty("pickReveal")]
+    public string? PickReveal { get; set; }
+
     // The cancellation attributes are only written while the poll is Cancelled. Saves are
     // whole-item Puts, so restoring a poll drops them again.
 

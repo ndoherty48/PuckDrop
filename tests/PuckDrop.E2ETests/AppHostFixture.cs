@@ -27,6 +27,9 @@ public class AppHostFixture : IAsyncLifetime
     /// </summary>
     public Uri BlazorBaseUri { get; private set; } = null!;
 
+    /// <summary>DynamoDB Local, for setting up data the app itself no longer writes.</summary>
+    public Uri DynamoDbEndpoint { get; private set; } = null!;
+
     // Program.cs falls back to this dev URL, which only resolves under `aspire start`. The test
     // host uses a random port, so requests to it are rerouted to the real endpoint.
     private const string HardcodedApiGatewayFallback = "http://api-gateway-puckdrop.dev.localhost:8080";
@@ -67,6 +70,7 @@ public class AppHostFixture : IAsyncLifetime
         var gatewayEndpoint = _app.GetEndpoint("blazor-gateway", "http");
         BlazorBaseUri = new Uri(gatewayEndpoint, "web/");
         _apiGatewayEndpoint = _app.GetEndpoint("api-gateway", "http");
+        DynamoDbEndpoint = _app.GetEndpoint("dynamodb", "http");
 
         _playwright = await Playwright.CreateAsync();
         _browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });

@@ -158,6 +158,58 @@
     }
 }
 
+/* ─── Before scoring ───────────────────────────────────────────────────── */
+.results-unscored-hint {
+    margin-top: 1.25rem;
+}
+
+@media (max-width: 767.98px) {
+    .results-by-option {
+        gap: 1.25rem;
+    }
+
+    .results-option-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 1.25rem;
+    }
+
+    .results-option {
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--pd-line);
+    }
+
+    .results-option-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-size: 1rem;
+    }
+
+    .results-option-count {
+        flex-shrink: 0;
+        font-weight: 400;
+    }
+
+    .results-pickers {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+        margin-top: 0.5rem;
+    }
+
+    .results-picker {
+        padding: 0.25rem 0.75rem;
+        border-radius: var(--pd-radius-pill);
+        background: var(--pd-draft-tint);
+    }
+
+    .results-picker.is-you {
+        background: var(--pd-blue-tint);
+    }
+}
+
 /* ─── Admin: void picks ──────────────────────────────────────────────────── */
 
 /* Cards carry no padding of their own - .pd-card is background/border only, and content is

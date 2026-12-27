@@ -12,7 +12,8 @@ public static class PollMappingExtensions
     public static PollResponse ToResponse(this GameDayPoll poll, bool includeAdminDetail = false) => new(
         poll.PollId, poll.SeasonId, poll.GameDate.ToString("yyyy-MM-dd"),
         poll.Title, poll.Deadline.ToString("O"), poll.Status.ToString(),
-        poll.CreatedBy, poll.CreatedAt.ToString("O"), poll.ToCancellationResponse(includeAdminDetail));
+        poll.CreatedBy, poll.CreatedAt.ToString("O"),
+        poll.PickReveal.ToString(), poll.ArePicksRevealed(DateTime.UtcNow), poll.ToCancellationResponse(includeAdminDetail));
 
     /// <param name="includeAdminDetail">
     /// Whether to say who cancelled a cancelled poll and when - admins only.
@@ -32,8 +33,26 @@ public static class PollMappingExtensions
         return new PollDetailResponse(
             poll.PollId, poll.SeasonId, poll.GameDate.ToString("yyyy-MM-dd"),
             poll.Title, poll.Deadline.ToString("O"), poll.Status.ToString(),
-            poll.CreatedBy, poll.CreatedAt.ToString("O"), questionResponses,
+            poll.CreatedBy, poll.CreatedAt.ToString("O"),
+            poll.PickReveal.ToString(), poll.ArePicksRevealed(DateTime.UtcNow), questionResponses,
             poll.ToCancellationResponse(includeAdminDetail));
+    }
+
+    /// <summary>
+    /// Reads a request's pickReveal, or null if it was left out.
+    /// </summary>
+    /// <exception cref="ArgumentException">Thrown if it isn't exactly one of the setting's names.</exception>
+    public static PickReveal? ToPickReveal(this string? value)
+    {
+        if (value is null)
+            return null;
+
+        // Checked by name first: Enum.TryParse alone also takes numbers, even undefined ones.
+        if (Enum.GetNames<PickReveal>().Contains(value))
+            return Enum.Parse<PickReveal>(value);
+
+        throw new ArgumentException(
+            $"Unknown pickReveal '{value}'. Use {string.Join(" or ", Enum.GetNames<PickReveal>())}.");
     }
 
     private static PollCancellationResponse? ToCancellationResponse(this GameDayPoll poll, bool includeAdminDetail)

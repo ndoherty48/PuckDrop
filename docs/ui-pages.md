@@ -6,7 +6,7 @@
 |------|-------|------|------|---------|
 | Home | `/` | User | All | Dashboard — next game, active poll CTA, recent results |
 | Poll | `/poll/{pollId}` | User | All | View questions, submit/edit answers |
-| Results | `/results/{pollId}` | User | All | Post-game results — who got what right |
+| Results | `/results/{pollId}` | User | All | Everyone's picks once revealed, then who got what right |
 | Leaderboard | `/leaderboard` | User | All | Season standings |
 | History | `/history` | User | All | Past game days and their results |
 | Admin: Polls | `/admin/polls` | User | Admin | List/manage all polls |
@@ -32,7 +32,8 @@
     cancelled. Players find out from History (below).
   - With several polls open, the card is the next game: the soonest poll still taking picks,
     whether or not the user has picked it. An Open poll past its deadline (waiting to be closed)
-    only leads when nothing else is open.
+    only leads when nothing else is open. Once its picks are revealed, it links to
+    `/results/{pollId}` as "See everyone's picks" instead, here and in "Also open".
   - **Also open** — every other open poll in date order, as a compact row linking to
     `/poll/{pollId}`: title, game date, time left, and "Not in yet" / "Picks in" / "Picks closed".
     Hidden when only one poll is open.
@@ -51,9 +52,12 @@
 - **Submit button** — Saves all answers at once
   - Disabled if past deadline
   - Shows "Saved ✓" confirmation
+  - Above it, at every width: "Everyone's picks are shown when voting closes" or "… after scoring", so
+    players know before they submit
 - **State handling:**
   - Before deadline: editable, submit enabled
-  - After deadline: read-only, shows what user picked
+  - After the deadline, or once an admin closes voting early: read-only, shows what user picked, with
+    a link to everyone's picks once they're revealed
   - Cancelled: the title, game date, a "Cancelled" badge and the reason, and nothing else — no
     questions, no picks (not even the viewer's own) and no submit. Picks may still have been hidden
     when it was cancelled, and with nothing to score they mean nothing. This is where History's
@@ -69,8 +73,12 @@
   - Correct answer highlighted in green
   - Each user's pick shown (green tick / red cross)
 - **Summary** — Points scored this game day per user
-- **Only visible** when poll status is `Scored` — so a cancelled poll, never scored, has no results
-  page to explain itself on; that's the Poll page's job (above)
+- **Before scoring**, once picks are revealed, the same page is "Everyone's picks": "Voting closed" and
+  "Not scored yet" badges, and no points, correct answers or marks. Desktop keeps the player-by-question
+  table, in name order; phones group players under the option they picked
+- **Only visible** once the poll's picks are revealed. Until then it says results aren't available yet.
+  A cancelled poll never shows picks, so it has no results page to explain itself on; that's the Poll
+  page's job (above)
 
 ### Leaderboard (`/leaderboard`)
 
@@ -99,6 +107,7 @@
 
 - **Grouped by month** (or just a reverse-chronological list)
 - **Per item:** Game title, date, user's score, link to full results
+- **Closed polls** link to "See everyone's picks" if they're revealed, or say "Picks shown after scoring"
 - **Cancelled polls** are listed in date order with the rest: a "Cancelled" badge and the reason in
   place of a score, and a "View details" link to the Poll page. Only polls cancelled after being published
   appear — a Draft that was cancelled was never seen by players, so it isn't here either.
@@ -135,6 +144,7 @@ on what still needs doing rather than on the season's finished polls.
   - Title (text)
   - Game date (date picker)
   - Deadline (datetime picker, defaults to game date 19:00)
+  - Show everyone's picks: "When voting closes" (default) or "After scoring"
   - Season (auto-selected based on game date)
 - **Save as Draft** → goes to Edit Poll to add questions
 
@@ -143,6 +153,8 @@ on what still needs doing rather than on the season's finished polls.
 **Layout:** Poll details + question builder.
 
 - **Poll fields** — Title, deadline (editable if Draft/Open)
+- **Show everyone's picks** — the same choice as on Create poll, with its own Save. Locked once voting
+  has closed, and not shown on a cancelled poll
 - **Questions list:**
   - Add question button
   - Per question: its text and options, an **Edit wording** button, and a Delete button
@@ -158,7 +170,8 @@ on what still needs doing rather than on the season's finished polls.
   than back on Manage polls:
   - Draft → **Publish poll** (Draft → Open). Stays enabled with no questions and says what's
     missing; the API rejects an empty poll too
-  - Open → **Close voting** (Open → Closed) + a link to the live poll
+  - Open → **Close voting** (Open → Closed) + a link to the live poll. If picks are shown when voting
+    closes, the hint and the confirmation both say closing shows them straight away
   - Closed → link to **Score poll**
   - Scored → link to the results
   - Cancelled → the reason, who cancelled it and when (admins only — players see just the reason),
@@ -214,7 +227,8 @@ on what still needs doing rather than on the season's finished polls.
 Voiding a player's picks for a game day happens on that poll's results page, where the picks
 themselves are visible.
 
-- **Void picks / Restore picks** toggle per player, admin-only, below the normal results
+- **Void picks / Restore picks** toggle per player, admin-only, below the normal results, once the poll is
+  `Closed` or `Scored` (picks can already be showing on an Open poll past its deadline)
 - Voiding opens an inline reason field; the reason is required and shown publicly
 - A voided player gets a "Voided" badge beside their name everywhere the page names them
 - Restoring is confirmed first, and puts the game day back towards the season total
@@ -228,6 +242,7 @@ themselves are visible.
 3. Selects one option per question
 4. Taps "Submit" → API saves answers
 5. Can return and edit until deadline
+6. Once voting closes, sees everyone's picks (or after scoring, if the poll is set to that)
 
 ### Flow 2: Admin creates and publishes a poll
 

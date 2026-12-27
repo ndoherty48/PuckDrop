@@ -1,5 +1,7 @@
 using PuckDrop.Api.Mappings;
 using PuckDrop.Domain.Entities;
+using PuckDrop.Domain.Enums;
+using PuckDrop.Infrastructure.DynamoDb.Mappers;
 using Xunit;
 
 namespace PuckDrop.Api.Tests;
@@ -121,5 +123,64 @@ public class PollMappingExtensionsTests
 
         Assert.Equal("Postponed: storm.", response.Cancellation?.Reason);
         Assert.Equal("Ciara D.", response.Cancellation?.CancelledByName);
+    }
+
+    // ─── When picks are shown ───────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(PickReveal.WhenVotingCloses, true)]
+    [InlineData(PickReveal.AfterScoring, false)]
+    public void Responses_CarryTheSetting_AndWhetherPicksAreRevealedNow(PickReveal pickReveal, bool revealed)
+    {
+        var poll = BuildPoll();
+        poll.PickReveal = pickReveal;
+        poll.Publish();
+        poll.Close();
+
+        var response = poll.ToResponse();
+        var detail = poll.ToDetailResponse([], []);
+
+        Assert.Equal((pickReveal.ToString(), revealed), (response.PickReveal, response.PicksRevealed));
+        Assert.Equal((pickReveal.ToString(), revealed), (detail.PickReveal, detail.PicksRevealed));
+    }
+
+    [Fact]
+    public void ToPickReveal_ReadsEachName_AndNullWhenLeftOut()
+    {
+        Assert.Equal(PickReveal.WhenVotingCloses, "WhenVotingCloses".ToPickReveal());
+        Assert.Equal(PickReveal.AfterScoring, "AfterScoring".ToPickReveal());
+        Assert.Null(((string?)null).ToPickReveal());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Never")]
+    [InlineData("whenvotingcloses")]
+    [InlineData("1")]
+    [InlineData("7")]
+    public void ToPickReveal_AnythingElse_ThrowsArgumentException_WhichIsA400(string value)
+    {
+        Assert.Throws<ArgumentException>(() => value.ToPickReveal());
+    }
+
+    [Theory]
+    [InlineData(PickReveal.WhenVotingCloses)]
+    [InlineData(PickReveal.AfterScoring)]
+    public void PickReveal_RoundTripsThroughBothStoredCopies(PickReveal pickReveal)
+    {
+        var poll = BuildPoll();
+        poll.PickReveal = pickReveal;
+
+        Assert.Equal(pickReveal, DynamoDbMapper.ToDomainWithStatus(DynamoDbMapper.ToItem(poll)).PickReveal);
+        Assert.Equal(pickReveal, DynamoDbMapper.ToDomainWithStatus(DynamoDbMapper.ToSeasonCollectionItem(poll)).PickReveal);
+    }
+
+    [Fact]
+    public void PickReveal_MissingFromAStoredPoll_ReadsAsAfterScoring()
+    {
+        var item = DynamoDbMapper.ToItem(BuildPoll());
+        item.PickReveal = null;
+
+        Assert.Equal(PickReveal.AfterScoring, DynamoDbMapper.ToDomainWithStatus(item).PickReveal);
     }
 }

@@ -57,7 +57,11 @@ GSI1SK: POLL
 GSI2PK: SEASON#{seasonId}#STATUS#{status}
 GSI2SK: DEADLINE#{deadline}
 ```
-Attributes: `pollId`, `seasonId`, `gameDate`, `title`, `deadline`, `status`, `createdBy`, `createdAt`
+Attributes: `pollId`, `seasonId`, `gameDate`, `title`, `deadline`, `status`, `createdBy`, `createdAt`, `pickReveal`
+
+`pickReveal` is `WhenVotingCloses` or `AfterScoring`, on both copies of the poll. Polls saved before
+it existed have no such attribute, which reads as `AfterScoring`. Whether picks are revealed right now
+is never stored: it depends on the clock.
 
 While `status` is `Cancelled`, also `cancelledFromStatus`, `cancellationReason`, `cancelledBy`,
 `cancelledByName` and `cancelledAt`. Saves are whole-item Puts, so a restore drops them again.

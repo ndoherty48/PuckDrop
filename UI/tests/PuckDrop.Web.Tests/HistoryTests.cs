@@ -62,7 +62,7 @@ public class HistoryTests : BunitContext
 
             var closedRow = cut.FindAll(".history-row")[0];
             Assert.Contains("Closed", closedRow.TextContent);
-            Assert.Contains("Results after scoring", closedRow.TextContent);
+            Assert.Contains("Picks shown after scoring", closedRow.TextContent);
         });
     }
 
@@ -131,5 +131,19 @@ public class HistoryTests : BunitContext
         var cut = Render<History>();
 
         cut.WaitForAssertion(() => Assert.Contains("No current season found.", cut.Find("[role=alert]").TextContent));
+    }
+
+    [Fact]
+    public void ClosedPollWithPicksRevealed_LinksToThem()
+    {
+        var cut = RenderHistory([BuildPoll("closed", new DateOnly(2026, 9, 13), "Closed") with { PicksRevealed = true }]);
+
+        cut.WaitForAssertion(() =>
+        {
+            var link = cut.Find(".history-row a");
+            Assert.Equal("results/closed", link.GetAttribute("href"));
+            Assert.Contains("See everyone's picks for Poll closed", link.TextContent);
+            Assert.DoesNotContain("Picks shown after scoring", cut.Markup);
+        });
     }
 }

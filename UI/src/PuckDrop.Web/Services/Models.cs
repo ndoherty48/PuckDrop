@@ -9,7 +9,18 @@ public record SeasonModel(string SeasonId, string Name, DateOnly StartDate, Date
 public record PollModel(
     string PollId, string SeasonId, DateOnly GameDate, string Title,
     DateTime Deadline, string Status, string CreatedBy, DateTime CreatedAt,
-    PollCancellationModel? Cancellation = null);
+    PollCancellationModel? Cancellation = null,
+    string PickReveal = PickReveal.AfterScoring, bool PicksRevealed = false);
+
+/// <summary>
+/// When a poll shows everyone's picks - the values of the API's pickReveal. Whether they're shown
+/// right now is PicksRevealed on the poll, which the server works out so the device's clock can't.
+/// </summary>
+public static class PickReveal
+{
+    public const string AfterScoring = "AfterScoring";
+    public const string WhenVotingCloses = "WhenVotingCloses";
+}
 
 /// <summary>
 /// Why a cancelled poll's game day didn't count. CancelledByName and CancelledAt only come back
@@ -36,7 +47,8 @@ public record PlayerModel(string UserId, string DisplayName);
 public record PollDetailModel(
     string PollId, string SeasonId, DateOnly GameDate, string Title,
     DateTime Deadline, string Status, string CreatedBy, DateTime CreatedAt,
-    List<QuestionModel> Questions, PollCancellationModel? Cancellation = null);
+    List<QuestionModel> Questions, PollCancellationModel? Cancellation = null,
+    string PickReveal = PickReveal.AfterScoring, bool PicksRevealed = false);
 
 public record QuestionModel(
     string QuestionId, string Text, int SortOrder,
@@ -53,8 +65,9 @@ public record UserAnswerModel(string QuestionId, string SelectedOptionId, DateTi
 public record PollResultsModel(
     string PollId, string Status, List<QuestionModel> Questions, List<UserResultModel> UserResults);
 
+/// <param name="Points">Null until the poll is scored.</param>
 public record UserResultModel(
-    string UserId, string DisplayName, List<UserAnswerModel> Answers, int Points,
+    string UserId, string DisplayName, List<UserAnswerModel> Answers, int? Points,
     bool IsVoided = false, string? VoidReason = null);
 
 // ─── Leaderboard ──────────────────────────────────────────────────────────────
@@ -89,7 +102,10 @@ public record AuthConfigModel(string Authority, string ClientId, string Response
 
 // ─── Requests ─────────────────────────────────────────────────────────────────
 
-public record CreatePollRequest(string Title, DateOnly GameDate, DateTime Deadline);
+public record CreatePollRequest(string Title, DateOnly GameDate, DateTime Deadline, string? PickReveal = null);
+
+/// <summary>Anything left null is unchanged.</summary>
+public record UpdatePollRequest(string? Title = null, DateTime? Deadline = null, string? PickReveal = null);
 
 public record RescheduleRequest(DateOnly GameDate, DateTime Deadline);
 

@@ -31,11 +31,12 @@ public class PollTests : BunitContext
         ]);
 
     private IRenderedComponent<Poll> RenderPoll(
-        DateTime deadline, List<UserAnswerModel>? existingAnswers = null, RoutingHttpMessageHandler? handler = null)
+        DateTime deadline, List<UserAnswerModel>? existingAnswers = null, RoutingHttpMessageHandler? handler = null,
+        Func<PollDetailModel, PollDetailModel>? change = null)
     {
         handler ??= new RoutingHttpMessageHandler();
         handler
-            .MapJson(HttpMethod.Get, $"polls/{PollId}", BuildPoll(deadline))
+            .MapJson(HttpMethod.Get, $"polls/{PollId}", change is null ? BuildPoll(deadline) : change(BuildPoll(deadline)))
             .MapJson(HttpMethod.Get, $"polls/{PollId}/answers", existingAnswers ?? []);
         Services.AddSingleton(handler.BuildClient());
         Services.AddSingleton(TimeZoneInfo.FindSystemTimeZoneById("Europe/London"));
@@ -170,5 +171,46 @@ public class PollTests : BunitContext
         var cut = Render<Poll>(parameters => parameters.Add(p => p.PollId, PollId));
 
         cut.WaitForAssertion(() => Assert.Contains("Poll not found.", cut.Find("[role=alert]").TextContent));
+    }
+
+    // ─── When everyone's picks are shown ────────────────────────────────────
+
+    [Theory]
+    [InlineData(PickReveal.WhenVotingCloses, "Everyone's picks are shown when voting closes")]
+    [InlineData(PickReveal.AfterScoring, "Everyone's picks are shown after scoring")]
+    public void BeforeTheDeadline_SaysWhenPicksWillBeShown_AndDoesNotLinkToThem(string pickReveal, string expected)
+    {
+        var cut = RenderPoll(DateTime.UtcNow.AddDays(1), change: p => p with { PickReveal = pickReveal });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(expected, cut.Find(".poll-reveal").TextContent.Trim());
+            Assert.Empty(cut.FindAll("a[href^='results/']"));
+        });
+    }
+
+    [Fact]
+    public void PicksRevealed_LinksToThem()
+    {
+        var cut = RenderPoll(DateTime.UtcNow.AddHours(-1),
+            change: p => p with { PickReveal = PickReveal.WhenVotingCloses, PicksRevealed = true });
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("See everyone's picks", cut.Find($"a[href='results/{PollId}']").TextContent));
+    }
+
+    [Fact]
+    public void ClosedEarly_IsShownAsClosed_ThoughTheDeadlineIsStillAhead()
+    {
+        var cut = RenderPoll(DateTime.UtcNow.AddDays(1),
+            change: p => p with { Status = "Closed", PickReveal = PickReveal.WhenVotingCloses, PicksRevealed = true });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Voting closed", cut.Markup);
+            Assert.DoesNotContain("Picks closed", cut.Markup);
+            Assert.Null(FindSubmitButton(cut));
+            Assert.NotEmpty(cut.FindAll($"a[href='results/{PollId}']"));
+        });
     }
 }

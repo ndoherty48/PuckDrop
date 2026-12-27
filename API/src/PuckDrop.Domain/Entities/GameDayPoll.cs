@@ -33,6 +33,12 @@ public class GameDayPoll
     public required DateTime Deadline { get; set; }
 
     /// <summary>
+    /// When everyone's picks are shown. Change it on an existing poll with
+    /// <see cref="ChangePickReveal"/>, which locks it once voting has closed.
+    /// </summary>
+    public PickReveal PickReveal { get; set; } = PickReveal.AfterScoring;
+
+    /// <summary>
     /// Current lifecycle status.
     /// </summary>
     public PollStatus Status { get; private set; } = PollStatus.Draft;
@@ -81,6 +87,54 @@ public class GameDayPoll
     public bool IsAcceptingAnswers(DateTime utcNow)
     {
         return Status == PollStatus.Open && utcNow < Deadline;
+    }
+
+    /// <summary>
+    /// Returns true if every player can see everyone's picks. The one place this is decided.
+    /// </summary>
+    /// <remarks>
+    /// The deadline is compared on each call, so an Open poll reveals itself when it passes, with
+    /// no one closing it. Never true while <see cref="IsAcceptingAnswers"/> is.
+    /// </remarks>
+    public bool ArePicksRevealed(DateTime utcNow) => Status switch
+    {
+        PollStatus.Scored => true,
+        PollStatus.Closed => PickReveal == PickReveal.WhenVotingCloses,
+        PollStatus.Open => PickReveal == PickReveal.WhenVotingCloses && utcNow >= Deadline,
+        _ => false // Draft, Cancelled
+    };
+
+    /// <summary>
+    /// Changes when everyone's picks are shown. Setting it to what it already is always succeeds.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Thrown once voting has closed.</exception>
+    public void ChangePickReveal(PickReveal pickReveal, DateTime utcNow)
+    {
+        if (pickReveal == PickReveal)
+            return;
+
+        if (Status != PollStatus.Draft && !IsAcceptingAnswers(utcNow))
+            throw new InvalidOperationException("When picks are shown can't be changed once voting has closed.");
+
+        PickReveal = pickReveal;
+    }
+
+    /// <summary>
+    /// Moves the deadline. Setting it to what it already is always succeeds.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown once picks are revealed: a later deadline would let players change their picks after
+    /// seeing everyone else's.
+    /// </exception>
+    public void ChangeDeadline(DateTime deadline, DateTime utcNow)
+    {
+        if (deadline == Deadline)
+            return;
+
+        if (ArePicksRevealed(utcNow))
+            throw new InvalidOperationException("The deadline can't be changed once everyone's picks have been shown.");
+
+        Deadline = deadline;
     }
 
     /// <summary>

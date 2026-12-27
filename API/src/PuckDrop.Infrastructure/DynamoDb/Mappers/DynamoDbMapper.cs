@@ -54,6 +54,7 @@ public static class DynamoDbMapper
         GameDate = poll.GameDate,
         Title = poll.Title,
         Deadline = poll.Deadline,
+        PickReveal = poll.PickReveal.ToString(),
         Status = poll.Status.ToString(),
         CreatedBy = poll.CreatedBy,
         CreatedAt = poll.CreatedAt,
@@ -73,6 +74,7 @@ public static class DynamoDbMapper
         GameDate = poll.GameDate,
         Title = poll.Title,
         Deadline = poll.Deadline,
+        PickReveal = poll.PickReveal.ToString(),
         Status = poll.Status.ToString(),
         CreatedBy = poll.CreatedBy,
         CreatedAt = poll.CreatedAt,
@@ -90,6 +92,7 @@ public static class DynamoDbMapper
         GameDate = item.GameDate,
         Title = item.Title,
         Deadline = item.Deadline,
+        PickReveal = item.PickReveal is null ? PickReveal.AfterScoring : Enum.Parse<PickReveal>(item.PickReveal),
         CreatedBy = item.CreatedBy,
         CreatedAt = item.CreatedAt
     };

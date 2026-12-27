@@ -236,6 +236,22 @@
     font-size: 0.9375rem;
 }
 
+/* ─── Pick visibility ───────────────────────────────────────────────── */
+.edit-reveal {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.75rem;
+}
+
+@media (max-width: 767.98px) {
+    .edit-reveal {
+        align-items: stretch;
+        padding: 1.25rem;
+    }
+}
+
 /* ---------- Cancelled ---------- */
 .edit-cancel-label {
     margin: 0;

@@ -142,4 +142,97 @@ public class ResultsTests : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Contains("Unable to load results. Please try again later.", cut.Find("[role=alert]").TextContent));
     }
+
+    // ─── Before scoring ─────────────────────────────────────────────────────
+
+    private static RoutingHttpMessageHandler UnscoredRoutes(string status = "Closed")
+    {
+        var questions = Questions.Select(q => q with { CorrectOptionId = null }).ToList();
+        return new RoutingHttpMessageHandler()
+            .MapJson(HttpMethod.Get, $"polls/{PollId}", BuildPoll() with { Status = status, PicksRevealed = true })
+            .MapJson(HttpMethod.Get, $"polls/{PollId}/results", new PollResultsModel(PollId, status, questions,
+            [
+                new UserResultModel("u2", "Friend", [new UserAnswerModel("q1", "o2", DateTime.UtcNow, null)], null),
+                new UserResultModel("u1", "Nathan", [new UserAnswerModel("q1", "o1", DateTime.UtcNow, null)], null),
+                new UserResultModel("u4", "Aoife", [new UserAnswerModel("q1", "o2", DateTime.UtcNow, null)], null)
+            ]));
+    }
+
+    [Fact]
+    public void NotScoredYet_ShowsWhoPickedWhat_WithNoPointsAnswersOrMarks()
+    {
+        var cut = RenderResults(UnscoredRoutes());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Voting closed", cut.Find(".pd-meta-row").TextContent);
+            Assert.Contains("Not scored yet", cut.Find(".pd-meta-row").TextContent);
+            Assert.Contains("appear here once the poll is scored", cut.Markup);
+
+            Assert.Equal(["Aoife", "Friend", "Nathan"], cut.FindAll(".results-table tbody th")
+                .Select(th => th.TextContent.Replace("You", "").Trim()));
+            Assert.Equal(["Player", "Q1", "Q2"], cut.FindAll(".results-table thead th")
+                .Select(th => (th.QuerySelector(".results-q-num") ?? th).TextContent.Trim()));
+
+            Assert.DoesNotContain("You scored", cut.Markup);
+            Assert.DoesNotContain("Answer:", cut.Markup);
+            Assert.DoesNotContain("Points this game", cut.Markup);
+            Assert.Empty(cut.FindAll(".pd-mark"));
+        });
+    }
+
+    [Fact]
+    public void NotScoredYet_OnPhones_GroupsPlayersUnderTheOptionTheyPicked()
+    {
+        var cut = RenderResults(UnscoredRoutes());
+
+        cut.WaitForAssertion(() =>
+        {
+            var options = cut.FindAll(".results-by-option .results-option");
+            Assert.Equal(4, options.Count);
+            Assert.Contains("1 pick", options[0].TextContent);
+            Assert.Contains("Belfast Giants", options[1].TextContent);
+            Assert.Contains("2 picks", options[1].TextContent);
+            Assert.Equal(["Aoife", "Friend"], options[1].QuerySelectorAll("li")
+                .Select(li => li.TextContent.Replace("You", "").Trim()));
+            Assert.Contains("0 picks", options[2].TextContent);
+        });
+    }
+
+    [Theory]
+    [InlineData("Open", false)]
+    [InlineData("Closed", true)]
+    public void NotScoredYet_AdminCanVoidOnlyOnceThePollIsClosed(string status, bool canVoid)
+    {
+        Services.AddSingleton(UnscoredRoutes(status).BuildClient());
+        Services.AddSingleton(new ConfirmDialogService());
+        var authContext = AddAuthorization();
+        authContext.SetAuthorized("Friend");
+        authContext.SetClaims(new Claim("sub", "u2"));
+        authContext.SetRoles("admin");
+
+        var cut = Render<Results>(parameters => parameters.Add(p => p.PollId, PollId));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Not scored yet", cut.Markup);
+            Assert.Equal(canVoid ? 1 : 0, cut.FindAll("#results-admin-title").Count);
+        });
+    }
+
+    [Fact]
+    public void PicksStillHidden_SaysTheyAreNotAvailableYet_RatherThanFailing()
+    {
+        var handler = new RoutingHttpMessageHandler()
+            .MapJson(HttpMethod.Get, $"polls/{PollId}", BuildPoll())
+            .Map(HttpMethod.Get, $"polls/{PollId}/results", _ => new HttpResponseMessage(HttpStatusCode.BadRequest));
+
+        var cut = RenderResults(handler);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Results aren't available for this poll yet.", cut.Markup);
+            Assert.Empty(cut.FindAll("[role=alert]"));
+        });
+    }
 }
