@@ -53,12 +53,16 @@ public class CreatePollTests : BunitContext
             });
         var cut = RenderCreatePoll(handler);
 
+        Assert.True(cut.Find("input[value=WhenVotingCloses]").HasAttribute("checked"));
+
         cut.Find("#title").Change("  Belfast Giants vs Guildford Flames ");
+        cut.Find("input[value=AfterScoring]").Change("AfterScoring");
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() =>
             Assert.EndsWith("admin/polls/poll-9/edit", Services.GetRequiredService<NavigationManager>().Uri));
         Assert.Contains("\"Belfast Giants vs Guildford Flames\"", submittedBody);
+        Assert.Contains("\"pickReveal\":\"AfterScoring\"", submittedBody);
         Assert.Empty(cut.FindAll(".pd-error-summary"));
     }
 

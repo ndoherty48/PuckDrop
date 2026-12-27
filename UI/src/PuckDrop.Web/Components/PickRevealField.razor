@@ -1,0 +1,38 @@
+@* When everyone's picks are shown, as a pair of radio tiles. Used by Create poll and Edit poll. *@
+<fieldset class="pd-field pd-reveal" aria-describedby="@(Locked ? "pick-reveal-locked" : null)">
+    <legend class="pd-label">Show everyone's picks</legend>
+    @foreach (var option in Options)
+    {
+        <label class="pd-opt">
+            <input type="radio" name="pickReveal" value="@option.Value" checked="@(Value == option.Value)" disabled="@Locked"
+                   aria-labelledby="pick-reveal-@option.Value" aria-describedby="pick-reveal-@option.Value-hint"
+                   @onchange="() => ValueChanged.InvokeAsync(option.Value)" />
+            <span>
+                <span id="pick-reveal-@option.Value" class="pd-reveal-name">@option.Name</span>
+                <span id="pick-reveal-@option.Value-hint" class="pd-hint">@option.Hint</span>
+            </span>
+        </label>
+    }
+    @if (Locked)
+    {
+        <p id="pick-reveal-locked" class="pd-hint">Voting has closed, so this can't be changed.</p>
+    }
+</fieldset>
+
+@code {
+    /// <summary>One of <see cref="PickReveal"/>'s values.</summary>
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = PickReveal.WhenVotingCloses;
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public bool Locked { get; set; }
+
+    private static readonly (string Value, string Name, string Hint)[] Options =
+    [
+        (PickReveal.WhenVotingCloses, "When voting closes", "Friends see each other's picks from the deadline, usually puck drop"),
+        (PickReveal.AfterScoring, "After scoring", "Picks stay hidden until you've scored the poll")
+    ];
+}

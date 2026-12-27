@@ -401,4 +401,101 @@ public class GameDayPollTests
         Assert.Throws<InvalidOperationException>(() => poll.Reschedule(DateOnly.FromDateTime(FutureDeadline), FutureDeadline));
         Assert.Equal(PollStatus.Cancelled, poll.Status);
     }
+
+    // ─── Showing everyone's picks ───────────────────────────────────────────
+
+    private static GameDayPoll CreatePoll(PollStatus status, PickReveal pickReveal, DateTime deadline)
+    {
+        var poll = CreatePoll(deadline);
+        poll.PickReveal = pickReveal;
+        if (status == PollStatus.Draft) return poll;
+        poll.Publish();
+        if (status is PollStatus.Closed or PollStatus.Scored) poll.Close();
+        if (status == PollStatus.Scored) poll.MarkScored(DateTime.UtcNow);
+        if (status == PollStatus.Cancelled) poll.Cancel(CancelReason, "admin-2", "Ciara D.", CancelledAt);
+        return poll;
+    }
+
+    [Theory]
+    [InlineData(PollStatus.Draft, PickReveal.WhenVotingCloses, false, false)]
+    [InlineData(PollStatus.Draft, PickReveal.AfterScoring, false, false)]
+    [InlineData(PollStatus.Open, PickReveal.WhenVotingCloses, false, true)]
+    [InlineData(PollStatus.Open, PickReveal.AfterScoring, false, false)]
+    [InlineData(PollStatus.Closed, PickReveal.WhenVotingCloses, true, true)]
+    [InlineData(PollStatus.Closed, PickReveal.AfterScoring, false, false)]
+    [InlineData(PollStatus.Scored, PickReveal.WhenVotingCloses, true, true)]
+    [InlineData(PollStatus.Scored, PickReveal.AfterScoring, true, true)]
+    [InlineData(PollStatus.Cancelled, PickReveal.WhenVotingCloses, false, false)]
+    [InlineData(PollStatus.Cancelled, PickReveal.AfterScoring, false, false)]
+    public void ArePicksRevealed_ByStatusAndSetting(
+        PollStatus status, PickReveal pickReveal, bool beforeDeadline, bool atDeadlineAndAfter)
+    {
+        var poll = CreatePoll(status, pickReveal, FutureDeadline);
+
+        Assert.Equal(beforeDeadline, poll.ArePicksRevealed(FutureDeadline.AddTicks(-1)));
+        Assert.Equal(atDeadlineAndAfter, poll.ArePicksRevealed(FutureDeadline));
+        Assert.Equal(atDeadlineAndAfter, poll.ArePicksRevealed(FutureDeadline.AddHours(1)));
+    }
+
+    [Fact]
+    public void ArePicksRevealed_IsNeverTrueWhilePicksCanChange()
+    {
+        var poll = CreatePoll(PollStatus.Open, PickReveal.WhenVotingCloses, FutureDeadline);
+
+        foreach (var now in new[] { FutureDeadline.AddTicks(-1), FutureDeadline, FutureDeadline.AddTicks(1) })
+            Assert.NotEqual(poll.IsAcceptingAnswers(now), poll.ArePicksRevealed(now));
+    }
+
+    [Fact]
+    public void Restore_KeepsWhenPicksAreShown()
+    {
+        var poll = CreatePoll(PollStatus.Cancelled, PickReveal.WhenVotingCloses, PastDeadline);
+
+        poll.Restore();
+
+        Assert.Equal(PickReveal.WhenVotingCloses, poll.PickReveal);
+        Assert.True(poll.ArePicksRevealed(DateTime.UtcNow));
+    }
+
+    [Theory]
+    [InlineData(PollStatus.Draft, 1, true)]
+    [InlineData(PollStatus.Draft, -1, true)]
+    [InlineData(PollStatus.Open, 1, true)]
+    [InlineData(PollStatus.Open, -1, false)]
+    [InlineData(PollStatus.Closed, 1, false)]
+    [InlineData(PollStatus.Scored, 1, false)]
+    [InlineData(PollStatus.Cancelled, 1, false)]
+    public void ChangePickReveal_LocksOnceVotingHasClosed(PollStatus status, int deadlineInDays, bool allowed)
+    {
+        var poll = CreatePoll(status, PickReveal.AfterScoring, DateTime.UtcNow.AddDays(deadlineInDays));
+
+        var change = () => poll.ChangePickReveal(PickReveal.WhenVotingCloses, DateTime.UtcNow);
+
+        if (allowed) change(); else Assert.Throws<InvalidOperationException>(change);
+        Assert.Equal(allowed ? PickReveal.WhenVotingCloses : PickReveal.AfterScoring, poll.PickReveal);
+    }
+
+    [Fact]
+    public void ChangeDeadline_OncePicksAreRevealed_Throws_UnlessItIsTheSameDeadline()
+    {
+        var poll = CreatePoll(PollStatus.Open, PickReveal.WhenVotingCloses, PastDeadline);
+
+        Assert.Throws<InvalidOperationException>(() => poll.ChangeDeadline(FutureDeadline, DateTime.UtcNow));
+        poll.ChangeDeadline(PastDeadline, DateTime.UtcNow);
+
+        Assert.Equal(PastDeadline, poll.Deadline);
+    }
+
+    [Theory]
+    [InlineData(PickReveal.WhenVotingCloses, 1)]
+    [InlineData(PickReveal.AfterScoring, -1)]
+    public void ChangeDeadline_WhilePicksAreHidden_MovesIt(PickReveal pickReveal, int deadlineInDays)
+    {
+        var poll = CreatePoll(PollStatus.Open, pickReveal, DateTime.UtcNow.AddDays(deadlineInDays));
+        var newDeadline = DateTime.UtcNow.AddDays(3);
+
+        poll.ChangeDeadline(newDeadline, DateTime.UtcNow);
+
+        Assert.Equal(newDeadline, poll.Deadline);
+    }
 }

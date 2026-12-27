@@ -1182,6 +1182,31 @@ html {
   color: var(--pd-win);
 }
 
+/* Tiles with a hint under the name, one per line (PickRevealField) */
+.pd-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pd-reveal legend {
+  margin-bottom: 0.75rem;
+  padding: 0;
+}
+
+.pd-reveal-name,
+.pd-reveal .pd-opt .pd-hint {
+  display: block;
+}
+
+.pd-reveal .pd-opt .pd-hint {
+  font-weight: 400;
+}
+
 /* Voting closed */
 .pd-opt:has(input:disabled) {
   border-style: dashed;

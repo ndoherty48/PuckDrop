@@ -30,14 +30,19 @@ else
 {
     <div class="results-head">
         <a class="pd-back-link" href="history"><Icon Name="left" />Back to history</a>
-        <p class="pd-eyebrow results-eyebrow">Poll results@(_poll is not null ? $" · {_poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)}" : "")</p>
+        <p class="pd-eyebrow results-eyebrow">@(IsScored ? "Poll results" : "Everyone's picks")@(_poll is not null ? $" · {_poll.GameDate.ToString("ddd d MMM yyyy", DisplayText.Culture)}" : "")</p>
         <h1 class="pd-page-title">@(_poll?.Title ?? "Poll Results")</h1>
         <div class="pd-meta-row">
-            @if (_results.Status == "Scored")
+            @if (IsScored)
             {
                 <span class="pd-badge pd-badge-scored"><Icon Name="check" Size="16" />Scored</span>
             }
-            @if (YourResult is { } you)
+            else
+            {
+                <span class="pd-badge pd-badge-closed"><Icon Name="lock" Size="16" />Voting closed</span>
+                <span>Not scored yet</span>
+            }
+            @if (IsScored && YourResult is { } you)
             {
                 <span class="pd-strong">You scored @you.Points of @_questions.Count</span>
             }
@@ -51,15 +56,18 @@ else
         <div class="pd-card-head results-card-head">
             <h2 id="results-picks-title" class="pd-h2">Everyone's picks</h2>
             <div class="results-legend" aria-hidden="true">
-                <span class="pd-pick"><span class="pd-mark pd-mark-correct"><Icon Name="check" Size="16" /></span>Correct</span>
-                <span class="pd-pick"><span class="pd-mark pd-mark-wrong"><Icon Name="x" Size="16" /></span>Wrong</span>
+                @if (IsScored)
+                {
+                    <span class="pd-pick"><span class="pd-mark pd-mark-correct"><Icon Name="check" Size="16" /></span>Correct</span>
+                    <span class="pd-pick"><span class="pd-mark pd-mark-wrong"><Icon Name="x" Size="16" /></span>Wrong</span>
+                }
                 <span class="pd-muted">— No pick</span>
             </div>
         </div>
 
         <div class="pd-table-wrap">
             <table class="pd-table results-table">
-                <caption class="pd-sr-only">Each player's pick for every question, whether it was correct, and their points for this game</caption>
+                <caption class="pd-sr-only">Each player's pick for every question@(IsScored ? ", whether it was correct, and their points for this game" : "")</caption>
                 <thead>
                     <tr>
                         <th scope="col" class="results-player-col">Player</th>
@@ -68,10 +76,16 @@ else
                             <th scope="col" class="pd-th-plain">
                                 <span class="pd-eyebrow results-q-num">Q@(index + 1)</span>
                                 <span class="results-q-text">@question.Text</span>
-                                <span class="results-answer"><Icon Name="check" Size="16" />Answer: @CorrectAnswerText(question)</span>
+                                @if (IsScored)
+                                {
+                                    <span class="results-answer"><Icon Name="check" Size="16" />Answer: @CorrectAnswerText(question)</span>
+                                }
                             </th>
                         }
-                        <th scope="col" class="pd-num">Points</th>
+                        @if (IsScored)
+                        {
+                            <th scope="col" class="pd-num">Points</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -105,7 +119,10 @@ else
                                     <td>@option.Text</td>
                                 }
                             }
-                            <td class="pd-num pd-display results-points">@user.Points</td>
+                            @if (IsScored)
+                            {
+                                <td class="pd-num pd-display results-points">@user.Points</td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -113,165 +130,209 @@ else
         </div>
     </section>
 
-    @* ─── Phones: points first, then one expandable section per question ──── *@
-    <div class="results-mobile">
-        <section class="pd-card" aria-labelledby="results-points-title">
-            <div class="pd-card-head">
-                <h2 id="results-points-title" class="pd-h2 results-mobile-h2">Points this game</h2>
-            </div>
-            <ol class="pd-list-reset results-points-list">
-                @foreach (var user in RankedUsers)
+    @if (IsScored)
+    {
+        @* ─── Phones: points first, then one expandable section per question ──── *@
+        <div class="results-mobile">
+            <section class="pd-card" aria-labelledby="results-points-title">
+                <div class="pd-card-head">
+                    <h2 id="results-points-title" class="pd-h2 results-mobile-h2">Points this game</h2>
+                </div>
+                <ol class="pd-list-reset results-points-list">
+                    @foreach (var user in RankedUsers)
+                    {
+                        <li class="results-points-row @(IsYou(user) ? "pd-row-you" : null)">
+                            @PlayerName(user)
+                            <span class="pd-strong pd-tnum">@user.Points <span class="pd-muted results-pts">@(user.Points == 1 ? "pt" : "pts")</span></span>
+                        </li>
+                    }
+                </ol>
+            </section>
+
+            <h2 class="pd-h2 results-mobile-h2 results-by-question">Question by question</h2>
+
+            <div class="results-questions">
+                @foreach (var (question, index) in _questions.Select((q, i) => (q, i)))
                 {
-                    <li class="results-points-row @(IsYou(user) ? "pd-row-you" : null)">
-                        @PlayerName(user)
-                        <span class="pd-strong pd-tnum">@user.Points <span class="pd-muted results-pts">@(user.Points == 1 ? "pt" : "pts")</span></span>
-                    </li>
+                    var expanded = _expandedQuestions.Contains(question.QuestionId);
+                    var panelId = $"results-q-{question.QuestionId}";
+
+                    <section class="pd-card">
+                        <h3 class="results-disclosure-heading">
+                            <button type="button" class="pd-disclosure"
+                                    aria-expanded="@(expanded ? "true" : "false")"
+                                    aria-controls="@(expanded ? panelId : null)"
+                                    @onclick="() => ToggleQuestion(question.QuestionId)">
+                                <span class="results-disclosure-text">
+                                    <span class="pd-q-num">Question @(index + 1)</span>
+                                    <span class="results-disclosure-q">@question.Text</span>
+                                    <span class="results-answer"><Icon Name="check" Size="16" />Answer: @CorrectAnswerText(question)</span>
+                                    <span class="pd-muted results-right-count">@RightCount(question) of @AnsweredCount(question) got it right</span>
+                                </span>
+                                <Icon Name="down" Size="24" />
+                            </button>
+                        </h3>
+
+                        @if (expanded)
+                        {
+                            <ul id="@panelId" class="pd-list-reset results-picks">
+                                @foreach (var user in RankedUsers)
+                                {
+                                    var answer = AnswerFor(user, question);
+                                    var option = SelectedOption(answer, question);
+
+                                    <li class="results-pick-row">
+                                        @PlayerName(user)
+                                        @if (answer is null || option is null)
+                                        {
+                                            <span class="pd-muted">No pick</span>
+                                        }
+                                        else if (answer.IsCorrect is { } isCorrect)
+                                        {
+                                            <span class="pd-pick results-pick">@option.Text<span class="pd-mark @(isCorrect ? "pd-mark-correct" : "pd-mark-wrong")"><Icon Name="@(isCorrect ? "check" : "x")" Size="16" /></span><span class="pd-sr-only">@(isCorrect ? "correct" : "wrong")</span></span>
+                                        }
+                                        else
+                                        {
+                                            <span class="results-pick">@option.Text</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </section>
                 }
-            </ol>
-        </section>
+            </div>
+        </div>
 
-        <h2 class="pd-h2 results-mobile-h2 results-by-question">Question by question</h2>
-
-        <div class="results-questions">
+    }
+    else
+    {
+        @* ─── Phones, before scoring: who picked each option ─────────────────── *@
+        <div class="results-mobile results-by-option">
             @foreach (var (question, index) in _questions.Select((q, i) => (q, i)))
             {
-                var expanded = _expandedQuestions.Contains(question.QuestionId);
-                var panelId = $"results-q-{question.QuestionId}";
-
-                <section class="pd-card">
-                    <h3 class="results-disclosure-heading">
-                        <button type="button" class="pd-disclosure"
-                                aria-expanded="@(expanded ? "true" : "false")"
-                                aria-controls="@(expanded ? panelId : null)"
-                                @onclick="() => ToggleQuestion(question.QuestionId)">
-                            <span class="results-disclosure-text">
-                                <span class="pd-q-num">Question @(index + 1)</span>
-                                <span class="results-disclosure-q">@question.Text</span>
-                                <span class="results-answer"><Icon Name="check" Size="16" />Answer: @CorrectAnswerText(question)</span>
-                                <span class="pd-muted results-right-count">@RightCount(question) of @AnsweredCount(question) got it right</span>
-                            </span>
-                            <Icon Name="down" Size="24" />
-                        </button>
-                    </h3>
-
-                    @if (expanded)
+                <section class="pd-card results-option-card" aria-labelledby="results-picked-@question.QuestionId">
+                    <h2 id="results-picked-@question.QuestionId" class="results-disclosure-q">
+                        <span class="pd-q-num">Question @(index + 1)</span>
+                        @question.Text
+                    </h2>
+                    @foreach (var option in question.Options.OrderBy(o => o.SortOrder))
                     {
-                        <ul id="@panelId" class="pd-list-reset results-picks">
-                            @foreach (var user in RankedUsers)
-                            {
-                                var answer = AnswerFor(user, question);
-                                var option = SelectedOption(answer, question);
+                        var pickers = PickersOf(question, option);
 
-                                <li class="results-pick-row">
-                                    @PlayerName(user)
-                                    @if (answer is null || option is null)
+                        <div class="results-option">
+                            <h3 class="results-option-head">
+                                @option.Text
+                                <span class="pd-muted results-option-count">@pickers.Count @(pickers.Count == 1 ? "pick" : "picks")</span>
+                            </h3>
+                            @if (pickers.Count > 0)
+                            {
+                                <ul class="pd-list-reset results-pickers">
+                                    @foreach (var user in pickers)
                                     {
-                                        <span class="pd-muted">No pick</span>
+                                        <li class="results-picker @(IsYou(user) ? "is-you" : null)">@PlayerName(user)</li>
                                     }
-                                    else if (answer.IsCorrect is { } isCorrect)
-                                    {
-                                        <span class="pd-pick results-pick">@option.Text<span class="pd-mark @(isCorrect ? "pd-mark-correct" : "pd-mark-wrong")"><Icon Name="@(isCorrect ? "check" : "x")" Size="16" /></span><span class="pd-sr-only">@(isCorrect ? "correct" : "wrong")</span></span>
-                                    }
-                                    else
-                                    {
-                                        <span class="results-pick">@option.Text</span>
-                                    }
-                                </li>
+                                </ul>
                             }
-                        </ul>
+                        </div>
                     }
                 </section>
             }
         </div>
-    </div>
+
+        <p class="pd-hint results-unscored-hint">Points and correct answers appear here once the poll is scored.</p>
+    }
 
     @* ─── Admin: void or restore a player's picks ────────────────────────────
        A void takes this game day off the player's season total. It is reversible: restoring
        puts the points back exactly, because season totals are folded from facts rather than
        accumulated. *@
-    <AuthorizeView Roles="admin">
-        <section class="pd-card results-admin" aria-labelledby="results-admin-title">
-            <div class="pd-card-head">
-                <h2 id="results-admin-title" class="pd-h2" tabindex="-1" @ref="_adminHeading">Void picks</h2>
-            </div>
+    @if (CanVoid)
+    {
+        <AuthorizeView Roles="admin">
+            <section class="pd-card results-admin" aria-labelledby="results-admin-title">
+                <div class="pd-card-head">
+                    <h2 id="results-admin-title" class="pd-h2" tabindex="-1" @ref="_adminHeading">Void picks</h2>
+                </div>
 
-            <div class="pd-card-body">
-            <p class="pd-muted results-admin-intro">
-                Voiding takes this game day's points and answered count off a player's season total.
-                The reason is shown to everyone on the leaderboard, and you can restore the picks at
-                any time.
-            </p>
+                <div class="pd-card-body">
+                <p class="pd-muted results-admin-intro">
+                    Voiding takes this game day's points and answered count off a player's season total.
+                    The reason is shown to everyone on the leaderboard, and you can restore the picks at
+                    any time.
+                </p>
 
-            <div role="status" aria-live="polite">
-                @if (_adminStatus is not null)
+                <div role="status" aria-live="polite">
+                    @if (_adminStatus is not null)
+                    {
+                        <div class="pd-alert pd-alert-success">
+                            <Icon Name="check" />
+                            <p>@_adminStatus</p>
+                        </div>
+                    }
+                </div>
+
+                @if (_adminError is not null)
                 {
-                    <div class="pd-alert pd-alert-success">
-                        <Icon Name="check" />
-                        <p>@_adminStatus</p>
+                    <div class="pd-alert pd-alert-danger" role="alert">
+                        <Icon Name="alert" />
+                        <p>@_adminError</p>
                     </div>
                 }
-            </div>
 
-            @if (_adminError is not null)
-            {
-                <div class="pd-alert pd-alert-danger" role="alert">
-                    <Icon Name="alert" />
-                    <p>@_adminError</p>
-                </div>
-            }
+                <ul class="pd-list-reset results-void-list">
+                    @foreach (var user in RankedUsers)
+                    {
+                        <li class="results-void-row">
+                            <span class="results-player">@user.DisplayName</span>
 
-            <ul class="pd-list-reset results-void-list">
-                @foreach (var user in RankedUsers)
-                {
-                    <li class="results-void-row">
-                        <span class="results-player">@user.DisplayName</span>
-
-                        @if (user.IsVoided)
-                        {
-                            <span class="pd-muted results-void-reason">Voided · @user.VoidReason</span>
-                            <button type="button" class="pd-btn pd-btn-secondary pd-btn-sm" disabled="@Busy"
-                                    @onclick="() => RestorePicksAsync(user)">
-                                Restore picks<span class="pd-sr-only"> for @user.DisplayName</span>
-                            </button>
-                        }
-                        else if (_voidingUserId == user.UserId)
-                        {
-                            <div class="pd-field results-void-form">
-                                <label class="pd-label" for="void-reason">Reason</label>
-                                <input id="void-reason" class="pd-input" @bind="_voidReason" @bind:event="oninput"
-                                       aria-invalid="@(_reasonMissing ? "true" : null)"
-                                       aria-describedby="@(_reasonMissing ? "void-reason-error" : null)" />
-                                @if (_reasonMissing)
-                                {
-                                    <p id="void-reason-error" class="pd-error-msg" role="alert">
-                                        Give a reason - everyone sees it on the leaderboard.
-                                    </p>
-                                }
-                                <div class="pd-btn-row">
-                                    <button type="button" class="pd-btn pd-btn-danger pd-btn-sm" disabled="@Busy"
-                                            @onclick="() => ConfirmVoidAsync(user)">
-                                        @(_voiding ? "Voiding…" : "Void picks")
-                                    </button>
-                                    <button type="button" class="pd-btn pd-btn-quiet pd-btn-sm" disabled="@Busy"
-                                            @onclick="CancelVoid">
-                                        Cancel
-                                    </button>
+                            @if (user.IsVoided)
+                            {
+                                <span class="pd-muted results-void-reason">Voided · @user.VoidReason</span>
+                                <button type="button" class="pd-btn pd-btn-secondary pd-btn-sm" disabled="@Busy"
+                                        @onclick="() => RestorePicksAsync(user)">
+                                    Restore picks<span class="pd-sr-only"> for @user.DisplayName</span>
+                                </button>
+                            }
+                            else if (_voidingUserId == user.UserId)
+                            {
+                                <div class="pd-field results-void-form">
+                                    <label class="pd-label" for="void-reason">Reason</label>
+                                    <input id="void-reason" class="pd-input" @bind="_voidReason" @bind:event="oninput"
+                                           aria-invalid="@(_reasonMissing ? "true" : null)"
+                                           aria-describedby="@(_reasonMissing ? "void-reason-error" : null)" />
+                                    @if (_reasonMissing)
+                                    {
+                                        <p id="void-reason-error" class="pd-error-msg" role="alert">
+                                            Give a reason - everyone sees it on the leaderboard.
+                                        </p>
+                                    }
+                                    <div class="pd-btn-row">
+                                        <button type="button" class="pd-btn pd-btn-danger pd-btn-sm" disabled="@Busy"
+                                                @onclick="() => ConfirmVoidAsync(user)">
+                                            @(_voiding ? "Voiding…" : "Void picks")
+                                        </button>
+                                        <button type="button" class="pd-btn pd-btn-quiet pd-btn-sm" disabled="@Busy"
+                                                @onclick="CancelVoid">
+                                            Cancel
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        }
-                        else
-                        {
-                            <button type="button" class="pd-btn pd-btn-secondary pd-btn-sm" disabled="@Busy"
-                                    @onclick="() => StartVoid(user)">
-                                Void picks<span class="pd-sr-only"> for @user.DisplayName</span>
-                            </button>
-                        }
-                    </li>
-                }
-            </ul>
-            </div>
-        </section>
-    </AuthorizeView>
+                            }
+                            else
+                            {
+                                <button type="button" class="pd-btn pd-btn-secondary pd-btn-sm" disabled="@Busy"
+                                        @onclick="() => StartVoid(user)">
+                                    Void picks<span class="pd-sr-only"> for @user.DisplayName</span>
+                                </button>
+                            }
+                        </li>
+                    }
+                </ul>
+                </div>
+            </section>
+        </AuthorizeView>
+    }
 }
 
 @code {
@@ -294,6 +355,12 @@ else
     private bool _reasonMissing;
     private bool _voiding;
     private bool _restoring;
+
+    private bool IsScored => _results?.Status == "Scored";
+
+    // The API only voids once voting is closed or the poll is scored. Picks can be showing before
+    // that, on a poll still Open past its deadline.
+    private bool CanVoid => _results?.Status is "Closed" or "Scored";
 
     private bool Busy => _voiding || _restoring;
 
@@ -322,6 +389,10 @@ else
                     _expandedQuestions.Add(_questions[0].QuestionId);
             }
         }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            // Still hidden - _results stays null, which says they aren't available yet
+        }
         catch (Exception)
         {
             _error = "Unable to load results. Please try again later.";
@@ -345,6 +416,10 @@ else
 
     private static OptionModel? SelectedOption(UserAnswerModel? answer, QuestionModel question) =>
         answer is null ? null : question.Options.FirstOrDefault(o => o.OptionId == answer.SelectedOptionId);
+
+    // Already in name order: RankedUsers falls back to it while there are no points
+    private List<UserResultModel> PickersOf(QuestionModel question, OptionModel option) =>
+        RankedUsers.Where(u => AnswerFor(u, question)?.SelectedOptionId == option.OptionId).ToList();
 
     private static string CorrectAnswerText(QuestionModel question) =>
         question.Options.FirstOrDefault(o => o.OptionId == question.CorrectOptionId)?.Text ?? "—";

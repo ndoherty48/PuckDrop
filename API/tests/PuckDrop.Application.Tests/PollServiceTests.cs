@@ -64,8 +64,9 @@ public class PollServiceTests
         var gameDate = new DateOnly(2026, 1, 15);
         seasonRepository.GetByIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((Season?)null);
 
-        var poll = await service.CreatePollAsync("Title", gameDate, DateTime.UtcNow.AddDays(1), "admin-user", TestContext.Current.CancellationToken);
+        var poll = await service.CreatePollAsync("Title", gameDate, DateTime.UtcNow.AddDays(1), "admin-user", cancellationToken: TestContext.Current.CancellationToken);
 
+        Assert.Equal(PickReveal.WhenVotingCloses, poll.PickReveal);
         Assert.Equal(PollStatus.Draft, poll.Status);
         Assert.Equal(Season.DeriveSeasonId(gameDate), poll.SeasonId);
         Assert.False(string.IsNullOrEmpty(poll.PollId));
@@ -80,7 +81,7 @@ public class PollServiceTests
     {
         var (service, _, _) = CreateService(poll: null);
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.UpdatePollAsync(PollId, "New Title", null, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.UpdatePollAsync(PollId, "New Title", null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public class PollServiceTests
     {
         var (service, _, _) = CreateService(BuildPoll(PollStatus.Closed));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(PollId, "New Title", null, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(PollId, "New Title", null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -458,5 +459,54 @@ public class PollServiceTests
             TestContext.Current.CancellationToken));
 
         await pollRepository.DidNotReceiveWithAnyArgs().RewordQuestionAsync(default!, default!, default);
+    }
+
+    // ─── UpdatePollAsync: when picks are shown ──────────────────────────────
+
+    private static GameDayPoll BuildOpenPoll(PickReveal pickReveal, DateTime deadline)
+    {
+        var poll = BuildPoll(PollStatus.Open);
+        poll.PickReveal = pickReveal;
+        poll.Deadline = deadline;
+        return poll;
+    }
+
+    [Fact]
+    public async Task UpdatePollAsync_BeforeTheDeadline_SavesTheNewSetting_AndLeavesTheRest()
+    {
+        var poll = BuildOpenPoll(PickReveal.WhenVotingCloses, DateTime.UtcNow.AddDays(1));
+        var (title, deadline) = (poll.Title, poll.Deadline);
+        var (service, pollRepository, _) = CreateService(poll);
+
+        var result = await service.UpdatePollAsync(
+            PollId, null, null, PickReveal.AfterScoring, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PickReveal.AfterScoring, result.PickReveal);
+        Assert.Equal((title, deadline), (result.Title, result.Deadline));
+        await pollRepository.Received(1).SavePollAsync(poll, cancellationToken: Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdatePollAsync_NewSettingAfterTheDeadline_Throws_EvenWithANewDeadlineInTheSameRequest()
+    {
+        var poll = BuildOpenPoll(PickReveal.AfterScoring, DateTime.UtcNow.AddHours(-1));
+        var (service, pollRepository, _) = CreateService(poll);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(
+            PollId, null, DateTime.UtcNow.AddDays(1), PickReveal.WhenVotingCloses, TestContext.Current.CancellationToken));
+
+        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default);
+    }
+
+    [Fact]
+    public async Task UpdatePollAsync_NewDeadlineOncePicksAreRevealed_Throws_AndDoesNotSave()
+    {
+        var poll = BuildOpenPoll(PickReveal.WhenVotingCloses, DateTime.UtcNow.AddHours(-1));
+        var (service, pollRepository, _) = CreateService(poll);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdatePollAsync(
+            PollId, null, DateTime.UtcNow.AddDays(1), cancellationToken: TestContext.Current.CancellationToken));
+
+        await pollRepository.DidNotReceiveWithAnyArgs().SavePollAsync(default!, default, default);
     }
 }

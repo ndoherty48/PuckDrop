@@ -17,15 +17,19 @@ public record SeasonResponse(string SeasonId, string Name, string StartDate, str
 
 // ─── Polls ────────────────────────────────────────────────────────────────────
 
-public record CreatePollRequest(string Title, string GameDate, string Deadline);
+/// <param name="PickReveal">"WhenVotingCloses" (the default if left out) or "AfterScoring".</param>
+public record CreatePollRequest(string Title, string GameDate, string Deadline, string? PickReveal = null);
 
-public record UpdatePollRequest(string? Title, string? Deadline);
+public record UpdatePollRequest(string? Title, string? Deadline, string? PickReveal = null);
 
 /// <summary>Draft-only: see PollService.RescheduleAsync.</summary>
 public record RescheduleRequest(string GameDate, string Deadline);
 
 public record CancelPollRequest(string Reason);
 
+/// <param name="PicksRevealed">
+/// Whether everyone's picks can be seen now, by the server's clock.
+/// </param>
 public record PollResponse(
     string PollId,
     string SeasonId,
@@ -35,8 +39,11 @@ public record PollResponse(
     string Status,
     string CreatedBy,
     string CreatedAt,
+    string PickReveal,
+    bool PicksRevealed,
     PollCancellationResponse? Cancellation = null);
 
+/// <inheritdoc cref="PollResponse"/>
 public record PollDetailResponse(
     string PollId,
     string SeasonId,
@@ -46,6 +53,8 @@ public record PollDetailResponse(
     string Status,
     string CreatedBy,
     string CreatedAt,
+    string PickReveal,
+    bool PicksRevealed,
     IReadOnlyList<QuestionResponse> Questions,
     PollCancellationResponse? Cancellation = null);
 
@@ -132,11 +141,12 @@ public record PollResultsResponse(
     IReadOnlyList<QuestionResponse> Questions,
     IReadOnlyList<UserResultResponse> UserResults);
 
+/// <param name="Points">Null until the poll is scored.</param>
 public record UserResultResponse(
     string UserId,
     string DisplayName,
     IReadOnlyList<UserAnswerResponse> Answers,
-    int Points,
+    int? Points,
     bool IsVoided,
     string? VoidReason);
 

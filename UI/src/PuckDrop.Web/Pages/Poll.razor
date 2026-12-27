@@ -48,7 +48,11 @@ else
             @if (IsVotingClosed)
             {
                 <span class="pd-badge pd-badge-closed"><Icon Name="lock" Size="16" />Voting closed</span>
-                <span class="pd-meta pd-strong"><Icon Name="clock" />Picks closed @DisplayText.LocalDeadline(poll.Deadline, LocalTimeZone)</span>
+                @* Not when an admin closed voting early: the deadline isn't when picks closed *@
+                @if (IsPastDeadline)
+                {
+                    <span class="pd-meta pd-strong"><Icon Name="clock" />Picks closed @DisplayText.LocalDeadline(poll.Deadline, LocalTimeZone)</span>
+                }
             }
             else
             {
@@ -160,9 +164,20 @@ else
             @if (IsVotingClosed)
             {
                 <p class="pd-hint poll-summary-hint">Voting has closed. Your picks are shown as you left them.</p>
+                @if (poll.PicksRevealed)
+                {
+                    <a href="results/@PollId" class="pd-btn pd-btn-secondary pd-btn-block poll-reveal-link">
+                        <Icon Name="eye" />@(poll.Status == "Scored" ? "View results" : "See everyone's picks")
+                    </a>
+                }
+                else if (poll.PickReveal == PickReveal.AfterScoring)
+                {
+                    <p class="poll-reveal"><Icon Name="eye" />Everyone's picks are shown after scoring</p>
+                }
             }
             else
             {
+                <p class="poll-reveal"><Icon Name="eye" />Everyone's picks are shown @(poll.PickReveal == PickReveal.WhenVotingCloses ? "when voting closes" : "after scoring")</p>
                 <button class="pd-btn pd-btn-primary pd-btn-lg pd-btn-block" type="button"
                         @onclick="SubmitPicksAsync" disabled="@isSubmitting">
                     @(isSubmitting ? "Submitting…" : "Submit picks")
@@ -187,8 +202,10 @@ else
     private bool showMissing;
     private bool isSubmitting;
 
-    private bool IsVotingClosed =>
-        poll is not null && poll.Deadline < DateTime.UtcNow;
+    private bool IsPastDeadline => poll is not null && poll.Deadline <= DateTime.UtcNow;
+
+    // An admin can close voting before the deadline
+    private bool IsVotingClosed => poll?.Status is "Closed" or "Scored" || IsPastDeadline;
 
     private List<QuestionModel> UnansweredQuestions =>
         questions.Where(q => !selectedOptions.ContainsKey(q.QuestionId)).ToList();

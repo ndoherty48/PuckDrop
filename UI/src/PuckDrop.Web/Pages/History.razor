@@ -70,9 +70,15 @@ else if (_polls is not null)
                                     <Icon Name="right" Size="18" />
                                 </a>
                             }
+                            else if (poll.PicksRevealed)
+                            {
+                                <a href="results/@poll.PollId" class="pd-btn pd-btn-secondary pd-btn-sm">
+                                    <Icon Name="eye" Size="18" />See everyone's picks<span class="pd-sr-only"> for @poll.Title</span>
+                                </a>
+                            }
                             else
                             {
-                                <span class="pd-muted history-pending">Results after scoring</span>
+                                <span class="pd-muted history-pending">Picks shown after scoring</span>
                             }
                         </div>
                     </li>

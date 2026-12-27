@@ -195,7 +195,7 @@ else
                         </button>
                         <a href="poll/@PollId" class="pd-btn pd-btn-quiet pd-btn-block">View the live poll</a>
                     </div>
-                    <p class="pd-hint edit-next-hint">Friends can pick until @DisplayText.LocalDeadline(_poll.Deadline, LocalTimeZone). Closing stops new picks and locks the questions — it can't be undone.</p>
+                    <p class="pd-hint edit-next-hint">Friends can pick until @DisplayText.LocalDeadline(_poll.Deadline, LocalTimeZone). Closing stops new picks@(ClosingShowsPicks ? ", locks the questions and shows everyone's picks straight away" : " and locks the questions") — it can't be undone.</p>
                 }
                 else if (_poll.Status == "Closed")
                 {
@@ -268,6 +268,21 @@ else
                             }
                         </ul>
                         <p class="pd-hint edit-next-hint">Everyone who's picked in a poll this season but not this one.</p>
+                    }
+                </section>
+            }
+
+            @* A cancelled poll shows no picks, whatever this says *@
+            @if (_poll.Status != "Cancelled")
+            {
+                <section class="pd-card edit-reveal" aria-label="Pick visibility">
+                    <PickRevealField @bind-Value="_pickReveal" Locked="@(!CanChangePickReveal)" />
+                    @if (CanChangePickReveal)
+                    {
+                        <p class="pd-hint">You can change this until voting closes.</p>
+                        <button type="button" class="pd-btn pd-btn-secondary" disabled="@Busy" @onclick="SavePickRevealAsync">
+                            @(_savingPickReveal ? "Saving…" : "Save")<span class="pd-sr-only"> when picks are shown</span>
+                        </button>
                     }
                 </section>
             }
@@ -435,6 +450,10 @@ else
     private string _cancelReason = "";
     private string? _cancelError;
 
+    // The tile chosen on the page; _poll.PickReveal is what's saved.
+    private string _pickReveal = PickReveal.WhenVotingCloses;
+    private bool _savingPickReveal;
+
     private DateOnly _rescheduleGameDate;
     private DateTime _rescheduleDeadline;
 
@@ -446,7 +465,7 @@ else
     private ElementReference _questionInput;
     private readonly Dictionary<int, ElementReference> _optionInputs = new();
 
-    private bool Busy => _addingQuestion || _deleting || _publishing || _closing || _reschedulingSaving || _cancelSaving || _restoring || _rewordSaving;
+    private bool Busy => _addingQuestion || _deleting || _publishing || _closing || _reschedulingSaving || _cancelSaving || _restoring || _rewordSaving || _savingPickReveal;
 
     private string PicksKeptText => _participation is { PickedCount: var picked }
         ? $"The {picked} {(picked == 1 ? "set" : "sets")} of picks are kept but hidden."
@@ -454,6 +473,12 @@ else
 
     // The API rejects question edits once voting has closed
     private bool CanEditQuestions => _poll?.Status is "Draft" or "Open";
+
+    // The API locks the setting once voting has closed, by its own clock
+    private bool CanChangePickReveal =>
+        _poll is { Status: "Draft" } || (_poll is { Status: "Open" } open && DateTime.UtcNow < open.Deadline);
+
+    private bool ClosingShowsPicks => _poll?.PickReveal == PickReveal.WhenVotingCloses;
 
     private string NextStepTitle => _poll?.Status switch
     {
@@ -495,7 +520,12 @@ else
         _loading = true;
         try
         {
+            var firstLoad = _poll is null;
             _poll = await Api.GetPollAsync(PollId);
+
+            // Adding or deleting a question reloads too, and mustn't undo an unsaved choice
+            if (firstLoad && _poll is not null)
+                _pickReveal = _poll.PickReveal;
         }
         catch (Exception)
         {
@@ -620,6 +650,40 @@ else
         finally
         {
             _publishing = false;
+        }
+    }
+
+    private async Task SavePickRevealAsync()
+    {
+        if (Busy || _poll is null) return;
+
+        _statusMessage = null;
+        _error = null;
+        _savingPickReveal = true;
+
+        try
+        {
+            var updated = await Api.UpdatePollAsync(PollId, new UpdatePollRequest(PickReveal: _pickReveal));
+            _poll = _poll with
+            {
+                PickReveal = updated?.PickReveal ?? _pickReveal,
+                PicksRevealed = updated?.PicksRevealed ?? _poll.PicksRevealed
+            };
+            _statusMessage = ClosingShowsPicks
+                ? "Everyone's picks will be shown when voting closes."
+                : "Everyone's picks will be shown after scoring.";
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            _error = ex.ApiMessage ?? "That couldn't be saved. Reload the page to see the poll's current status.";
+        }
+        catch (Exception)
+        {
+            _error = "Failed to save when picks are shown. Please try again.";
+        }
+        finally
+        {
+            _savingPickReveal = false;
         }
     }
 
@@ -776,7 +840,7 @@ else
         _error = null;
 
         if (!await ConfirmDialog.ShowAsync(
-                $"Voting for \"{_poll.Title}\" will close. This cannot be undone.",
+                $"Voting for \"{_poll.Title}\" will close{(ClosingShowsPicks ? " and everyone's picks will be shown" : "")}. This cannot be undone.",
                 title: "Close voting?",
                 confirmLabel: "Close voting",
                 danger: true))
@@ -787,7 +851,8 @@ else
         try
         {
             var updated = await Api.ClosePollAsync(PollId);
-            _poll = _poll with { Status = updated?.Status ?? "Closed" };
+            _poll = _poll with { Status = updated?.Status ?? "Closed", PicksRevealed = updated?.PicksRevealed ?? ClosingShowsPicks };
+            _pickReveal = _poll.PickReveal;
             _statusMessage = $"Voting is closed for “{_poll.Title}”.";
 
             await _nextStepHeading.FocusAsync();

@@ -53,12 +53,16 @@ RESTful API served via AWS Lambda behind API Gateway (HTTP API v2). All endpoint
 | GET | `/polls/participation?seasonId={id}` | Admin | Players who've picked per published poll, out of everyone who's picked this season |
 | GET | `/polls/{pollId}` | User | Get poll with questions, options, and current user's answers |
 | GET | `/polls/{pollId}/participation` | Admin | One poll's pick count against the season's players, and who hasn't picked yet |
-| POST | `/polls` | Admin | Create a new poll |
-| PUT | `/polls/{pollId}` | Admin | Update poll (title, deadline) |
+| POST | `/polls` | Admin | Create a new poll. Optional `pickReveal`, `WhenVotingCloses` if left out |
+| PUT | `/polls/{pollId}` | Admin | Update poll (title, deadline, `pickReveal`; anything left out is unchanged) |
 | POST | `/polls/{pollId}/publish` | Admin | Move from Draft → Open |
 | POST | `/polls/{pollId}/close` | Admin | Manually close voting |
 | POST | `/polls/{pollId}/cancel` | Admin | Cancel a Draft/Open/Closed poll whose game didn't go ahead. Body: `{ "reason": "..." }` (required) |
 | POST | `/polls/{pollId}/restore` | Admin | Return a cancelled poll to the status it was cancelled from |
+
+Every poll response has `pickReveal` (`WhenVotingCloses` or `AfterScoring`) and `picksRevealed`, whether
+everyone's picks can be seen right now by the server's clock. Any other `pickReveal` in a request is a
+`400`. So is changing it once voting has closed, or moving the deadline once picks are revealed.
 
 A cancelled poll's responses carry a `cancellation` object (null otherwise):
 `{ "reason", "cancelledFromStatus", "cancelledByName", "cancelledAt" }`. `reason` and
@@ -169,7 +173,7 @@ three and there is no index on the id alone. Removing one restores the total exa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/polls/{pollId}/results` | User | All users' answers + scores for a scored poll |
+| GET | `/polls/{pollId}/results` | User | Everyone's picks once they're revealed, plus correct answers and points once scored |
 
 **Response:**
 ```json
@@ -196,6 +200,10 @@ three and there is no index on the id alone. Removing one restores the total exa
   ]
 }
 ```
+
+`400` until the poll's picks are revealed, for admins too. Between then and scoring, `correctOptionId`,
+`isCorrect` and `points` are all null, even if a scoring pass failed halfway, and players are in name
+order.
 
 ### Leaderboard
 

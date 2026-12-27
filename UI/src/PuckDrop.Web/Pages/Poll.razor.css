@@ -74,6 +74,19 @@
     margin-top: 0.75rem;
 }
 
+/* When everyone's picks are shown. Stays on phones, where the other hints are dropped: players
+   should know before they submit. */
+.poll-reveal {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+}
+
+.poll-reveal-link {
+    margin-top: 1rem;
+}
+
 /* Phones: the summary becomes a bar pinned above the tab bar - count, messages, Submit */
 @media (max-width: 767.98px) {
     .poll-head {
@@ -106,6 +119,8 @@
     }
 
     .poll-count,
+    .poll-reveal,
+    .poll-reveal-link,
     .poll-message {
         margin: 0;
     }

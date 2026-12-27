@@ -58,9 +58,8 @@ Verified against the real current code while writing this, not assumed:
 6. **State-based authorization guards, not just role-based ones** - these are easy to silently
    regress since no policy/middleware enforces them, only application code:
    `ResultsService.GetPollResultsAsync` already guards `GET /polls/{id}/results` against a poll
-   that isn't `Scored` yet (confirmed reading the code - `if (pollData.Poll.Status !=
-   PollStatus.Scored)`), so a friend can't peek at everyone's picks via that endpoint before a
-   poll's deadline. Worth an explicit regression test precisely because a role-based policy
+   whose picks aren't revealed yet (`GameDayPoll.ArePicksRevealed`), so a friend can't peek at
+   everyone's picks via that endpoint while picks can still change. Worth an explicit regression test precisely because a role-based policy
    wouldn't catch this if it ever broke.
 7. **User-identity resolution never trusts client input** - checked directly in
    `AnswersController`: both `GetAnswers` and `SubmitAnswers` resolve `userId` exclusively from

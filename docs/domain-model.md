@@ -24,6 +24,7 @@ A poll tied to a specific game day. Contains one or more questions.
 | GameDate | date | The game date |
 | Title | string | e.g. "Belfast Giants vs Sheffield Steelers" |
 | Deadline | datetime (UTC) | Voting closes at this time (typically 19:00 local) |
+| PickReveal | enum | When everyone's picks are shown: WhenVotingCloses (new polls) or AfterScoring (polls stored without it). Can change while Draft, or Open before the deadline |
 | Status | enum | Draft, Open, Closed, Scored, Cancelled |
 | CreatedBy | string | Admin user ID |
 | CreatedAt | datetime | |
@@ -174,7 +175,12 @@ answer, and must not rewrite a hit rate or produce a negative percentage.
 7. A deduction may take a season total below zero. Negatives are displayed and ranked as-is, not clamped.
 8. A user can only select one option per question.
 9. Seasons are not overlapping — a game date belongs to exactly one season.
-10. Users cannot see other users' picks until the poll is Closed or Scored.
+10. Nobody, admins included, sees everyone's picks until the poll's reveal (`GameDayPoll.ArePicksRevealed`,
+    the only place this is decided). With `WhenVotingCloses` that's the deadline, or an admin closing
+    voting early; with `AfterScoring` it's the poll being Scored. Never while picks can still change,
+    so once they're revealed the deadline can't move. Draft and Cancelled polls show none; restoring a
+    cancelled poll brings back whatever its status showed before. Correct answers and points appear
+    only once it's Scored.
 11. Tie-breaking: players level on total points are separated by most game days played, then
     head-to-head — over the game days each pair both played, whoever scored more takes the day;
     among three or more, one mini-league ranked on net days taken (won minus lost). Anyone still
@@ -190,7 +196,7 @@ answer, and must not rewrite a hit rate or produce a negative percentage.
 | Multi-tenancy (groups) | Single group for v1 | Can add GroupId later as a partition prefix |
 | Notifications | Future enhancement | Web Push via service worker, not in v1 |
 | Tie-breaking | Game days played, then head-to-head, then shared rank | Derived on read, nothing stored, so cheap to change. Rejected: accuracy (with one question per poll, on equal points it just means fewer game days played), game-day wins and best game day (meaningless when a game day is worth 0 or 1), first to reach the score and recent form (need facts in time order, which re-scoring breaks). Known limit: with one question per poll, players level on points who played exactly the same game days are always level on head-to-head too |
-| Pick visibility | Hidden until closed | API won't return others' answers before deadline |
+| Pick visibility | Set per poll, shown when voting closes by default | Worked out on read from the status, deadline and server clock, so nothing has to run at the deadline. Rejected: per season (one-off games may want suspense), and showing picks while voting is open (later players could copy) |
 | Late joiners | Start from zero | No backfill |
 | Admin model | Multiple admins | Role-based via Cognito |
 | Display name | Cognito attribute | Read from JWT claims, denormalised to leaderboard entries |

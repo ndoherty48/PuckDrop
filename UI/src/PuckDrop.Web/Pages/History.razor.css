@@ -12,7 +12,7 @@
 
 .history-row {
     display: grid;
-    grid-template-columns: 4rem minmax(0, 1fr) 8rem 12rem;
+    grid-template-columns: 4rem minmax(0, 1fr) 8rem 14rem;
     align-items: center;
     gap: 1.5rem;
     padding: 1.125rem 1.75rem;

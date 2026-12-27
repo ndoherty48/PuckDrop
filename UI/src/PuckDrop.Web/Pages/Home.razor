@@ -70,10 +70,20 @@ else
                         </div>
                     </dl>
 
-                    <a href="poll/@activePoll.PollId" class="pd-btn pd-btn-primary pd-btn-lg home-cta">
-                        @(hasPicked ? "Update your picks" : "Make your picks")
-                        <Icon Name="right" />
-                    </a>
+                    @if (activePoll.PicksRevealed)
+                    {
+                        <a href="results/@activePoll.PollId" class="pd-btn pd-btn-primary pd-btn-lg home-cta">
+                            See everyone's picks
+                            <Icon Name="right" />
+                        </a>
+                    }
+                    else
+                    {
+                        <a href="poll/@activePoll.PollId" class="pd-btn pd-btn-primary pd-btn-lg home-cta">
+                            @(hasPicked ? "Update your picks" : "Make your picks")
+                            <Icon Name="right" />
+                        </a>
+                    }
                 </div>
 
                 @if (otherPolls.Count > 0)
@@ -84,7 +94,7 @@ else
                             @foreach (var poll in otherPolls)
                             {
                                 <li>
-                                    <a href="poll/@poll.PollId" class="home-also-row">
+                                    <a href="@(poll.PicksRevealed ? "results" : "poll")/@poll.PollId" class="home-also-row">
                                         <span class="home-also-main">
                                             <span class="home-also-name">@poll.Title</span>
                                             @* Each half stays on one line, so a narrow row only ever breaks at the dot *@
@@ -223,5 +233,6 @@ else
     private bool IsPastDeadline(PollModel poll) => poll.Deadline <= now;
 
     private string AlsoOpenDeadlineText(PollModel poll) =>
-        IsPastDeadline(poll) ? "Awaiting results" : $"Closes {DisplayText.TimeUntilDeadline(poll.Deadline, now).ToLowerInvariant()}";
+        poll.PicksRevealed ? "See everyone's picks"
+        : IsPastDeadline(poll) ? "Awaiting results" : $"Closes {DisplayText.TimeUntilDeadline(poll.Deadline, now).ToLowerInvariant()}";
 }

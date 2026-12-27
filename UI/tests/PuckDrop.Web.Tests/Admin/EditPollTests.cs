@@ -918,4 +918,59 @@ public class EditPollTests : BunitContext
         Assert.Empty(cut.FindAll("#reword-question"));
         Assert.Equal("Question 1: Who wins?", cut.Find(".edit-question h3").TextContent.Trim());
     }
+
+    // ─── When picks are shown ───────────────────────────────────────────────
+
+    private static PollDetailModel BuildOpenPoll(DateTime deadline, string pickReveal) =>
+        BuildPoll("Open", Question("q1", "Who wins?", 1, "Yes", "No")) with { Deadline = deadline, PickReveal = pickReveal };
+
+    private static RoutingHttpMessageHandler WithParticipation() => new RoutingHttpMessageHandler()
+        .MapJson(HttpMethod.Get, $"polls/{PollId}/participation", new PollParticipationDetailModel(PollId, 0, 0, []));
+
+    [Fact]
+    public void PickReveal_CanBeChangedWhileVotingIsOpen()
+    {
+        _currentPoll = BuildOpenPoll(DateTime.UtcNow.AddDays(1), PickReveal.AfterScoring);
+        string? body = null;
+        var handler = WithParticipation().Map(HttpMethod.Put, $"polls/{PollId}", request =>
+        {
+            body = request.Content!.ReadAsStringAsync().Result;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new PollModel(PollId, "2026-27", _currentPoll.GameDate, _currentPoll.Title,
+                    _currentPoll.Deadline, "Open", "admin", DateTime.UtcNow, PickReveal: PickReveal.WhenVotingCloses))
+            };
+        });
+        var cut = RenderEditPoll(handler);
+        cut.WaitForAssertion(() => Assert.True(cut.Find("input[value=AfterScoring]").HasAttribute("checked")));
+        Assert.DoesNotContain("shows everyone's picks straight away", cut.Markup);
+
+        cut.Find("input[value=WhenVotingCloses]").Change("WhenVotingCloses");
+        cut.Find(".edit-reveal button").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Everyone's picks will be shown when voting closes.", cut.Find("[role=status]").TextContent);
+            Assert.Contains("shows everyone's picks straight away", cut.Find(".edit-next-hint").TextContent);
+        });
+        Assert.Contains("\"pickReveal\":\"WhenVotingCloses\"", body);
+        Assert.Contains("\"title\":null", body);
+    }
+
+    [Theory]
+    [InlineData("Open")]
+    [InlineData("Closed")]
+    public void PickReveal_IsLockedOnceVotingHasClosed(string status)
+    {
+        _currentPoll = BuildOpenPoll(DateTime.UtcNow.AddHours(-1), PickReveal.WhenVotingCloses) with { Status = status };
+
+        var cut = RenderEditPoll(WithParticipation());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.All(cut.FindAll("input[name=pickReveal]"), radio => Assert.True(radio.HasAttribute("disabled")));
+            Assert.Contains("Voting has closed, so this can't be changed.", cut.Markup);
+            Assert.Empty(cut.FindAll(".edit-reveal button"));
+        });
+    }
 }

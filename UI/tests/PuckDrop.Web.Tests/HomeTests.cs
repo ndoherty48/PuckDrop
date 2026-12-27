@@ -261,4 +261,32 @@ public class HomeTests : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Contains("Unable to load dashboard data", cut.Find("[role='alert']").TextContent));
     }
+
+    [Fact]
+    public void PastDeadlinePollWithPicksRevealed_LinksToThem_FromTheHero()
+    {
+        var revealed = PastDeadlinePoll() with { PicksRevealed = true };
+
+        var hero = RenderHome(Routes(revealed, []));
+        hero.WaitForAssertion(() =>
+        {
+            var link = hero.Find("a.home-cta");
+            Assert.Equal("results/poll-0", link.GetAttribute("href"));
+            Assert.Contains("See everyone's picks", link.TextContent);
+        });
+    }
+
+    [Fact]
+    public void PastDeadlinePollWithPicksRevealed_InAlsoOpen_LinksToThem()
+    {
+        var cut = RenderHome(Routes([(PastDeadlinePoll() with { PicksRevealed = true }, []), (OpenPoll(), SomePicks)]));
+
+        cut.WaitForAssertion(() =>
+        {
+            var row = Assert.Single(cut.FindAll("a.home-also-row"));
+            Assert.Equal("results/poll-0", row.GetAttribute("href"));
+            Assert.Contains("See everyone's picks", row.TextContent);
+            Assert.StartsWith("poll/", cut.Find("a.home-cta").GetAttribute("href"));
+        });
+    }
 }

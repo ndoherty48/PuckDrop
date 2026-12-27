@@ -5,6 +5,7 @@ using PuckDrop.Api.Contracts;
 using PuckDrop.Api.Mappings;
 using PuckDrop.Application.Services;
 using PuckDrop.Application.Services.Abstractions;
+using PuckDrop.Domain.Enums;
 
 namespace PuckDrop.Api.Controllers;
 
@@ -72,6 +73,7 @@ public class PollsController(
             DateOnly.ParseExact(request.GameDate, "yyyy-MM-dd"),
             DateTime.Parse(request.Deadline).ToUniversalTime(),
             User.GetUserId(),
+            request.PickReveal.ToPickReveal() ?? PickReveal.WhenVotingCloses,
             ct);
 
         return CreatedAtAction(nameof(GetPoll), new { pollId = poll.PollId }, poll.ToResponse());
@@ -86,7 +88,7 @@ public class PollsController(
             ? DateTime.Parse(request.Deadline).ToUniversalTime()
             : (DateTime?)null;
 
-        var poll = await pollService.UpdatePollAsync(pollId, request.Title, deadline, ct);
+        var poll = await pollService.UpdatePollAsync(pollId, request.Title, deadline, request.PickReveal.ToPickReveal(), ct);
         return Ok(poll.ToResponse());
     }
 
