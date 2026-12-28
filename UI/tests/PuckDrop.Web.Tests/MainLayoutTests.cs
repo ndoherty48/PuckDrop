@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using PuckDrop.Web.Display;
 using PuckDrop.Web.Layout;
 using PuckDrop.Web.Services;
 using Xunit;
@@ -94,6 +95,20 @@ public class MainLayoutTests : BunitContext
         NavigateTo("leaderboard");
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#pd-account-menu")));
+    }
+
+    [Fact]
+    public void Footer_LinksTheRunningCommit_BetweenMainAndTheTabBar()
+    {
+        Assert.SkipWhen(AppVersion.CommitSha is null, "Not built from a git checkout.");
+        AddAuthorization();
+
+        var cut = RenderLayout();
+
+        Assert.Equal("main", cut.Find("footer").PreviousElementSibling!.Id);
+        var link = cut.Find("footer a");
+        Assert.Equal($"Version, commit {AppVersion.ShortSha(AppVersion.CommitSha!)}", link.TextContent);
+        Assert.Equal(AppVersion.CommitUrl(AppVersion.CommitSha!), link.GetAttribute("href"));
     }
 
     [Fact]

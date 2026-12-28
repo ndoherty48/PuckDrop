@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using PuckDrop.Web.Display;
 using PuckDrop.Web.Services;
 using Xunit;
 
@@ -20,6 +21,17 @@ public class AppTests : BunitContext
 
         Assert.Contains("Couldn't reach the server", cut.Markup);
         Assert.Contains("Could not reach the server: timed out", cut.Markup);
+    }
+
+    [Fact]
+    public void AuthConfigLoadFailed_StillShowsTheRunningCommit()
+    {
+        Assert.SkipWhen(AppVersion.CommitSha is null, "Not built from a git checkout.");
+        Services.AddSingleton(new AuthConfigLoadResult(false, null));
+
+        var cut = Render<PuckDrop.Web.App>();
+
+        Assert.Contains(AppVersion.ShortSha(AppVersion.CommitSha!), cut.Find("footer a").TextContent);
     }
 
     // The success path needs the full OIDC machinery to render, and every other page test

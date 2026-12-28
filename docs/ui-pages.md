@@ -20,6 +20,10 @@
 
 ## Page Descriptions
 
+Every page ends with a version footer (`Components/VersionFooter.razor`): the running build's short
+commit SHA, linked to that commit on GitHub. The "Couldn't reach the server" screen has its own copy.
+It's left out when the app wasn't built from a git checkout.
+
 ### Home (`/`)
 
 **Layout:** Single column, mobile-first.
