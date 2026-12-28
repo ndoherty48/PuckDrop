@@ -1,0 +1,10 @@
+@* Which commit is running, linked to it on GitHub. MainLayout shows it on every page; App.razor's
+   load-failure screen renders outside that layout, so it adds its own. *@
+@if (AppVersion.CommitSha is { } sha)
+{
+    <footer class="pd-footer">
+        <span>PuckDrop</span>
+        <span aria-hidden="true">·</span>
+        <a href="@AppVersion.CommitUrl(sha)"><span class="pd-sr-only">Version, commit </span>@AppVersion.ShortSha(sha)</a>
+    </footer>
+}
